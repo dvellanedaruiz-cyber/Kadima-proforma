@@ -327,6 +327,8 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
       </div>
       <select id="f-origen"><option value="">Todos los canales</option><option value="web">Solo web</option><option value="enc">Solo WhatsApp / tienda</option></select>
       <select id="f-tipo"><option value="">Recojo y delivery</option><option value="recojo">Solo recojo</option><option value="delivery">Solo delivery</option></select>
+      <input id="c-q" type="search" placeholder="🔍 Buscar: nombre, celular, producto, código…" style="flex:1;min-width:220px;max-width:420px">
+      <span id="c-q-info" style="font-size:12.5px;color:var(--gris)"></span>
     </div>
     <div class="tablero" id="tablero"></div>
     <div class="entregados" id="entregados"></div>
@@ -1044,10 +1046,19 @@ function normEnc(p) {
   };
 }
 
+// búsqueda en la Central: cada palabra debe aparecer (sin importar tildes ni mayúsculas)
+const sinTilde = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function coincideCentral(p, q) {
+  if (!q) return true;
+  const txt = sinTilde([p.codigo, p.cliente, p.tel, p.direccion, p.distrito, p.notas, ...p.items.map(i => `${i.desc} ${i.pers || ''} ${(i.comp || []).join(' ')}`)].join(' '));
+  return q.split(/\s+/).every(w => txt.includes(w));
+}
 function dibujarCentral(nuevos = []) {
   const hoy = dias(0), ahoraMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const q = sinTilde($('c-q').value.trim()), vis = st.pedidos.filter(p => coincideCentral(p, q));
+  $('c-q-info').textContent = q ? `${vis.length} de ${st.pedidos.length} pedidos${st.rango !== 'pend' ? ' · para buscar en todos, elige “Todos pendientes”' : ''}` : '';
   $('tablero').innerHTML = COLS.map(c => {
-    const l = st.pedidos.filter(p => p.estado === c.id);
+    const l = vis.filter(p => p.estado === c.id);
     return `<div class="col"><h3>${c.titulo}<span>${l.length}</span></h3>${l.length ? l.map(p => tarjeta(p, hoy, ahoraMin, nuevos.includes(p.key))).join('') : '<div class="vacio">Sin pedidos</div>'}</div>`;
   }).join('');
   const ent = st.pedidos.filter(p => p.estado === 'entregado');
@@ -1320,6 +1331,7 @@ function sonar(tipo = 'enc') {
   } catch (e) {}
 }
 
+$('c-q').oninput = () => dibujarCentral();
 $('rangos').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; st.rango = b.dataset.r; [...$('rangos').children].forEach(x => x.classList.toggle('activa', x === b)); cargarCentral(); };
 $('f-origen').onchange = e => { st.origen = e.target.value; cargarCentral(); };
 $('f-tipo').onchange = e => { st.tipo = e.target.value; cargarCentral(); };
