@@ -614,6 +614,17 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 </div>
 
 <!-- ===== MODAL INCOMPLETO ===== -->
+<div class="modal oculto" id="m-com">
+  <div class="caja" style="max-width:520px">
+    <h2>🖨️ Comanda <span id="com-cod" style="margin-left:6px"></span><button class="x" id="com-cerrar">✕</button></h2>
+    <button class="b-sig" id="com-todo" style="width:100%;padding:12px;margin-bottom:12px">🖨️ Imprimir comanda completa</button>
+    <p style="font-size:13px;color:var(--gris);margin:0 0 6px">O imprime una etiqueta corta por producto (solo código, cantidad y producto) para pegar en cada empaque:</p>
+    <div style="display:flex;gap:8px;margin-bottom:4px"><button class="b-sec" id="com-tod" style="padding:5px 10px">Marcar todos</button><button class="b-sec" id="com-nin" style="padding:5px 10px">Ninguno</button></div>
+    <div id="com-items"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="b-sig" id="com-sel" style="padding:12px 18px">🏷️ Imprimir seleccionados</button></div>
+  </div>
+</div>
+
 <div class="modal oculto" id="m-inc">
   <div class="caja" style="max-width:520px">
     <h2>📦 Pedido incompleto <span id="inc-cod" style="margin-left:6px"></span><button class="x" id="inc-cerrar">✕</button></h2>
@@ -1153,6 +1164,41 @@ function imprimirComanda(p) {
   fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert('No se pudo abrir la impresión.'); } }, 200);
 }
 
+// ===== elegir: comanda completa o una etiqueta corta por producto =====
+function abrirComanda(p) {
+  if (!p) return;
+  st.comP = p; $('com-cod').textContent = p.codigo;
+  $('com-items').innerHTML = p.items.map((i, n) => `<label class="inc-it" style="grid-template-columns:28px 1fr;cursor:pointer"><input type="checkbox" data-ci="${n}" checked style="width:22px;height:22px"><div style="font-size:15px;font-weight:500;color:var(--texto,#222);text-transform:none"><b>${Number(i.cant)}×</b> ${esc(i.desc)}</div></label>`).join('');
+  contarComSel(); $('m-com').classList.remove('oculto');
+}
+function contarComSel() { const n = $('com-items').querySelectorAll('[data-ci]:checked').length; $('com-sel').textContent = `🏷️ Imprimir ${n} etiqueta${n === 1 ? '' : 's'}`; $('com-sel').disabled = !n; }
+$('com-items').onchange = contarComSel;
+$('com-tod').onclick = () => { $('com-items').querySelectorAll('[data-ci]').forEach(c => c.checked = true); contarComSel(); };
+$('com-nin').onclick = () => { $('com-items').querySelectorAll('[data-ci]').forEach(c => c.checked = false); contarComSel(); };
+$('com-cerrar').onclick = () => $('m-com').classList.add('oculto');
+$('com-todo').onclick = () => { $('m-com').classList.add('oculto'); imprimirComanda(st.comP); };
+$('com-sel').onclick = () => {
+  const p = st.comP, sel = [...$('com-items').querySelectorAll('[data-ci]:checked')].map(c => p.items[Number(c.dataset.ci)]);
+  if (!sel.length) return;
+  $('m-com').classList.add('oculto'); imprimirEtiquetasProducto(p, sel);
+};
+// una etiqueta por producto: código del pedido + cantidad + producto (nada más)
+function imprimirEtiquetasProducto(p, items) {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas ${esc(p.codigo)}</title><style>
+    @page{size:80mm auto;margin:0}*{box-sizing:border-box}
+    body{width:72mm;margin:0 auto;font-family:Arial,'Segoe UI',sans-serif;font-weight:700;color:#000}
+    .et{padding:2mm 2mm 4mm;page-break-after:always;break-after:page}.et:last-child{page-break-after:auto;break-after:auto}
+    .cod{font-size:24px;text-align:center;border-bottom:2px solid #000;padding-bottom:1mm;margin-bottom:2mm;letter-spacing:1px}
+    .pr{display:flex;gap:6px;font-size:17px;line-height:1.25}.pr .q{flex:none}
+  </style></head><body>
+    ${items.map(i => `<div class="et"><div class="cod">${esc(p.codigo)}</div><div class="pr"><span class="q">${Number(i.cant)}×</span><span>${esc(i.desc)}</span></div></div>`).join('')}
+  </body></html>`;
+  let fr = $('fr-comanda');
+  if (!fr) { fr = document.createElement('iframe'); fr.id = 'fr-comanda'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px'; document.body.appendChild(fr); }
+  fr.srcdoc = html;
+  fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert('No se pudo abrir la impresión.'); } }, 200);
+}
+
 // mensajes listos para WhatsApp según el estado
 function avisoWA(p, tipo) {
   const nom = (p.cliente || '').trim().split(/\s+/)[0];
@@ -1339,7 +1385,7 @@ $('tablero').addEventListener('click', async e => {
   const pk = k => st.pedidos.find(x => x.key === k);
   const tg = e.target.closest('[data-tog]');
   if (tg && !e.target.closest('a')) { const k = tg.dataset.tog; st.abiertos.has(k) ? st.abiertos.delete(k) : st.abiertos.add(k); guardarAbiertos(); return dibujarCentral(); }
-  const cm = e.target.closest('[data-comanda]'); if (cm) return imprimirComanda(pk(cm.dataset.comanda));
+  const cm = e.target.closest('[data-comanda]'); if (cm) return abrirComanda(pk(cm.dataset.comanda));
   const et = e.target.closest('[data-etiqueta]'); if (et) return imprimirEtiqueta(pk(et.dataset.etiqueta));
   const av = e.target.closest('[data-aviso]'); if (av) { const p = pk(av.dataset.k); return abrirWhatsApp(p.tel, avisoWA(p, av.dataset.aviso)); }
   const cp = e.target.closest('[data-captura]');

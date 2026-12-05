@@ -346,10 +346,12 @@ function bloqueTienda(i) {
 // suma lo mismo de distintos pedidos para sacar lotes: "70 empanadas de pollo · 100 alfajores"
 function dibujarConsolidado() {
   const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  // "Alfajorcitos (paquete de 100)", "(paquetes de 50)" y "(sueltas)" son solo precios: a producción le importa el total del producto
+  const base = t => String(t || '').replace(/\s*\((paquetes? de \d+|sueltas?)\)\s*$/i, '').trim();
   const grupos = new Map();
   st.pedidos.forEach(p => p.items.filter(i => i.cant > 0).forEach(i => {
-    const k = norm(i.desc) + '|' + (i.comp || []).map(norm).join(';');
-    if (!grupos.has(k)) grupos.set(k, { desc: i.desc, comp: i.comp || [], total: 0, det: [], notas: [] });
+    const k = norm(base(i.desc)) + '|' + (i.comp || []).map(norm).join(';');
+    if (!grupos.has(k)) grupos.set(k, { desc: base(i.desc), comp: i.comp || [], total: 0, det: [], notas: [] });
     const g = grupos.get(k); g.total += Number(i.cant) || 0;
     const hl = horaListo(p.hora);
     g.det.push(`${esc(p.codigo)} · ${fechaLarga(p.fecha)}${hl ? ' ' + hora12(hl) : ''} · <b>${i.cant}</b>`);
