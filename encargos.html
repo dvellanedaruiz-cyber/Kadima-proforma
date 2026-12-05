@@ -1182,21 +1182,30 @@ $('com-sel').onclick = () => {
   if (!sel.length) return;
   $('m-com').classList.add('oculto'); imprimirEtiquetasProducto(p, sel);
 };
-// una etiqueta por producto: código del pedido + cantidad + producto (nada más)
-function imprimirEtiquetasProducto(p, items) {
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas ${esc(p.codigo)}</title><style>
-    @page{size:80mm auto;margin:0}*{box-sizing:border-box}
-    body{width:72mm;margin:0 auto;font-family:Arial,'Segoe UI',sans-serif;font-weight:700;color:#000}
-    .et{padding:2mm 2mm 4mm;page-break-after:always;break-after:page}.et:last-child{page-break-after:auto;break-after:auto}
-    .cod{font-size:24px;text-align:center;border-bottom:2px solid #000;padding-bottom:1mm;margin-bottom:2mm;letter-spacing:1px}
-    .pr{display:flex;gap:6px;font-size:17px;line-height:1.25}.pr .q{flex:none}
-  </style></head><body>
-    ${items.map(i => `<div class="et"><div class="cod">${esc(p.codigo)}</div><div class="pr"><span class="q">${Number(i.cant)}×</span><span>${esc(i.desc)}</span></div></div>`).join('')}
-  </body></html>`;
-  let fr = $('fr-comanda');
-  if (!fr) { fr = document.createElement('iframe'); fr.id = 'fr-comanda'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px'; document.body.appendChild(fr); }
-  fr.srcdoc = html;
-  fr.onload = () => setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert('No se pudo abrir la impresión.'); } }, 200);
+// una etiqueta por producto: código del pedido + cantidad + producto (nada más).
+// Cada etiqueta se manda como una impresión aparte, así la ticketera corta al final de cada una.
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+function imprimirUno(html) {
+  return new Promise(res => {
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
+    fr.onload = () => setTimeout(() => {
+      try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { alert('No se pudo abrir la impresión.'); }
+      setTimeout(() => { fr.remove(); res(); }, 400);
+    }, 200);
+    fr.srcdoc = html; document.body.appendChild(fr);
+  });
+}
+async function imprimirEtiquetasProducto(p, items) {
+  for (const [n, i] of items.entries()) {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.codigo)} ${n + 1}/${items.length}</title><style>
+      @page{size:80mm auto;margin:0}*{box-sizing:border-box}
+      body{width:72mm;margin:0 auto;padding:2mm 2mm 4mm;font-family:Arial,'Segoe UI',sans-serif;font-weight:700;color:#000}
+      .cod{font-size:24px;text-align:center;border-bottom:2px solid #000;padding-bottom:1mm;margin-bottom:2mm;letter-spacing:1px}
+      .pr{display:flex;gap:6px;font-size:17px;line-height:1.25}.pr .q{flex:none}
+    </style></head><body><div class="cod">${esc(p.codigo)}</div><div class="pr"><span class="q">${Number(i.cant)}×</span><span>${esc(i.desc)}</span></div></body></html>`;
+    await imprimirUno(html);
+    if (n < items.length - 1) await esperar(700);   // pausa para que la ticketera corte antes de la siguiente
+  }
 }
 
 // mensajes listos para WhatsApp según el estado
