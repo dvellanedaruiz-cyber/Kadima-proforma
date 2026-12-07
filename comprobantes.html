@@ -168,6 +168,7 @@ const CORTO = { boleta:'Boleta', factura:'Factura', nota_venta:'Nota de venta' }
 const nro = v => `${v.serie} - ${String(v.numero).padStart(8, '0')}`;
 const hoyLima = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' })).toISOString().slice(0, 10);
 const fechaLima = iso => new Date(iso).toLocaleDateString('es-PE', { timeZone: 'America/Lima', day:'2-digit', month:'2-digit', year:'numeric' });
+const horaLima = iso => new Date(iso).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false });
 let ventas = [];
 const fechaCorta = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '-';
 
@@ -266,7 +267,7 @@ function armar(v) {
       <span class="k">NOMBRE / R. SOCIAL:</span><span>${c ? esc(c.nombre) : 'CLIENTES VARIOS'}</span><span class="k">F. EMISIÓN:</span><span>${fechaLima(v.emitida_en)}</span>
       <span class="k">DNI / RUC:</span><span>${c ? esc(c.num_doc) : '-'}</span><span class="k">MONEDA:</span><span>SOLES</span>
       <span class="k">DIRECCIÓN:</span><span>${c && c.direccion ? esc(c.direccion) : '-'}</span><span class="k">F. VCTO:</span><span>${credito && v.fecha_vencimiento ? fechaCorta(v.fecha_vencimiento) : '-'}</span>
-      <span class="k">FORMA DE PAGO:</span><span>${interna ? '-' : credito ? 'CRÉDITO' : 'CONTADO'}</span><span></span><span></span>
+      <span class="k">FORMA DE PAGO:</span><span>${interna ? '-' : credito ? 'CRÉDITO' : 'CONTADO'}</span><span class="k">HORA:</span><span>${horaLima(v.emitida_en)}</span>
     </div>
     <table class="items"><thead><tr><th style="width:14mm">Cant.</th><th style="width:14mm">Unid.</th><th>Descripción</th><th style="width:34mm">Valor Venta Unit</th><th style="width:30mm">Importe</th></tr></thead>
       <tbody>${v.venta_items.map(i => `<tr><td>${Number(i.cantidad)}</td><td>${unidad(i.productos && i.productos.unidad_medida)}</td><td class="d">${esc(i.descripcion)}</td><td>${S(i.precio_unit)}</td><td>${S(i.importe)}</td></tr>`).join('')}</tbody></table>
