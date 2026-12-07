@@ -16,6 +16,36 @@
   --radio:12px; --sombra:0 1px 3px rgba(0,0,0,.08);
 }
 *{box-sizing:border-box}
+/* ===== Pedidos web "para hoy" ===== */
+#b-web.alerta{background:#742284;color:#fff;animation:latido 1s infinite}
+#b-sunat{background:#fde2e2;color:#b00020;font-weight:700}
+@keyframes latido{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.alerta-web{position:fixed;top:14px;right:14px;z-index:60;width:320px;max-width:calc(100vw - 28px);background:#742284;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(116,34,132,.45);border:3px solid #ffd54a;animation:aw-entra .35s ease-out,aw-brilla 1.2s infinite}
+.alerta-web .aw-top{font-size:13px;font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
+.alerta-web .aw-top .cmp{display:inline-block;font-size:22px;animation:aw-campana 1s infinite;transform-origin:50% 10%}
+.alerta-web .aw-cod{font-size:22px;font-weight:800;margin:4px 0 2px}
+.alerta-web .aw-sub{font-size:13px;opacity:.95}
+.alerta-web button{margin-top:10px;width:100%;background:#ffd54a;color:#3b1043;font-weight:800;font-size:16px;padding:12px;border-radius:10px}
+@keyframes aw-entra{from{transform:translateX(120%)}to{transform:none}}
+@keyframes aw-brilla{0%,100%{box-shadow:0 10px 30px rgba(116,34,132,.45)}50%{box-shadow:0 0 0 8px rgba(255,213,74,.55)}}
+@keyframes aw-campana{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-16deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}}
+.wp{border:1px solid var(--borde);border-left:5px solid #742284;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.wp.confirmado{border-left-color:#1f4f99}.wp.emitido{border-left-color:var(--ok)}.wp.entregado{border-left-color:#bbb;opacity:.7}
+.wp .t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.wp .cod{font-size:18px;font-weight:800}.wp .tot{font-size:18px;font-weight:800}
+.wp .est{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#f3e8f6;color:#742284;margin-left:6px;vertical-align:middle}
+.wp .est.confirmado{background:#eef6ff;color:#1f4f99}.wp .est.emitido{background:#e3f5e9;color:var(--ok)}.wp .est.entregado{background:#eee;color:#555}
+.wp .d{font-size:13px;color:var(--gris);margin-top:4px}
+.wp ul{margin:8px 0;padding-left:18px;font-size:14px}
+.wp .acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.wp .acc button,.wp .acc a{padding:9px 12px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none}
+.wp .b-ok{background:#742284;color:#fff}.wp .b-wa{background:#25d366;color:#fff}.wp .b-em{background:var(--rojo);color:#fff}
+.wp .b-sec2{background:#fff;border:1.5px solid var(--borde);color:var(--texto)}
+.wp .b-x{background:none;color:var(--gris);text-decoration:underline;font-weight:400}
+.sn{border:1px solid #f3c2c2;background:#fff8f8;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.sn .t{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.sn .m{font-size:13px;color:#b00020;margin:4px 0 6px;overflow-wrap:anywhere}
+
 html,body{margin:0;height:100%}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fondo);color:var(--texto);font-size:15px}
 button{font:inherit;cursor:pointer;border:none;border-radius:10px}
@@ -292,6 +322,8 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
       <button id="b-mesas">Mesas <b id="b-nmesas"></b></button>
       <button id="b-pedido" class="oculto" title="Los pedidos se cobran en la app de Pedidos">Cobro de pedido</button>
       <button id="b-gift" class="oculto">🎁 Gift card</button>
+      <button id="b-web" class="oculto" title="Pedidos de kadima.pe/pedidos para hoy">🛵 Web hoy <b id="b-nweb"></b></button>
+      <button id="b-sunat" class="oculto" title="Comprobantes que SUNAT/Nubefact aún no acepta">⚠️ SUNAT <b id="b-nsunat"></b></button>
       <button id="b-ventas">Ventas</button>
       <button id="b-cerrar">Cerrar caja</button>
       <button id="b-salir">Cambiar usuario</button>
@@ -456,6 +488,31 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
 </div>
 
 <!-- MODAL VENTAS DEL TURNO -->
+<!-- ALERTA PEDIDO WEB (esquina) -->
+<div class="alerta-web oculto" id="alerta-web"></div>
+
+<!-- MODAL PEDIDOS WEB PARA HOY -->
+<div class="modal oculto" id="m-web">
+  <div class="caja" style="max-width:680px">
+    <h3>🛵 Pedidos web para hoy</h3>
+    <p class="sub">1) Valida el Yape/Plin · 2) Envía la confirmación por WhatsApp · 3) Emite la boleta (descuenta el stock de tienda) · 4) Despacha o entrega.</p>
+    <div id="web-lista"></div>
+    <div class="error" id="web-error"></div>
+    <div class="fila" style="margin-top:12px"><button class="btn-sec" id="web-cerrar">Volver</button></div>
+  </div>
+</div>
+
+<!-- MODAL BANDEJA SUNAT -->
+<div class="modal oculto" id="m-sunat">
+  <div class="caja" style="max-width:620px">
+    <h3>⚠️ Comprobantes sin aceptar por SUNAT</h3>
+    <p class="sub">Rechazados por Nubefact/SUNAT, o que no se pudieron enviar en más de 1 hora. Si al reenviar vuelve a salir rechazado, toma foto del motivo y avisa a administración.</p>
+    <div id="sn-lista"></div>
+    <div class="error" id="sn-error"></div>
+    <div class="fila" style="margin-top:12px"><button class="btn-sec" id="sn-cerrar">Volver</button></div>
+  </div>
+</div>
+
 <div class="modal oculto" id="m-ventas">
   <div class="caja" style="max-width:620px">
     <h3>Ventas de este turno</h3>
@@ -864,6 +921,7 @@ async function abrirPos() {
   await actualizarNumeros();
   dibujarCats(); dibujarGrilla(); dibujarCarrito(); cargarStock();
   enviarCola(); contarMesas(); setTimeout(reenviarPendientes, 3000);
+  iniciarWeb(); setTimeout(contarSunat, 5000);
   $('buscar').focus();
 }
 // numeración local: continúa desde el último número del servidor y de lo vendido sin internet
@@ -1403,6 +1461,8 @@ $('cobrar').onclick = () => {
   if (!serieDe(st.doc)) return msg('v-error', `Este equipo no tiene serie para ${NOMBRE_DOC[st.doc]}.`);
   if (st.doc === 'factura' && (!/^(10|15|17|20)\d{9}$/.test(doc) || !$('c-nombre').value.trim()))
     return msg('v-error', 'Para factura ingresa un RUC válido (11 dígitos) y la razón social.');
+  if (st.doc === 'factura' && !rucValido(doc)) return msg('v-error', `El RUC ${doc} no existe (el dígito verificador no cuadra). Revisa que esté bien escrito.`);
+  if (st.doc !== 'nota_venta' && totales().total <= 0) return msg('v-error', 'El total debe ser mayor a cero para emitir boleta o factura.');
   if (st.doc !== 'factura' && doc && !/^\d{8}$/.test(doc))
     return msg('v-error', 'El DNI debe tener 8 dígitos.');
   if (doc && !$('c-nombre').value.trim()) return msg('v-error', 'Ingresa el nombre del cliente.');
@@ -1413,6 +1473,7 @@ $('cobrar').onclick = () => {
   $('p-ret').classList.toggle('oculto', ret === 0);
   $('p-ret').innerHTML = `Retención 3% (la retiene el cliente): − ${S(ret)}<br><b>Neto a cobrar: ${S(neto())}</b><br>Pide al cliente su comprobante de retención.`;
   $('formas').classList.toggle('oculto', st.doc !== 'factura');
+  if (st.ctx && st.ctx.web) { const n = neto(); st.pagos = [{ metodo: 'yape', monto: n, recibido: n, referencia: st.ctx.web.yape_operacion || null }]; elegirMetodo('yape'); }
   elegirForma('contado');
   $('m-pago').classList.remove('oculto');
   $('p-monto').focus(); $('p-monto').select();
@@ -1532,10 +1593,10 @@ $('p-confirmar').onclick = async () => {
   enviarDescuentos();
   st.ultimaVenta = { ...res, doc: st.doc, carrito: lineasCobro(), descuento: st.desc ? { monto: montoDesc(), motivo: st.desc.motivo } : null, pagos: credito ? [] : st.pagos.slice(),
     cuotas: credito ? payload.cuotas : null, retencion: Number(res.retencion || 0),
-    hash: sunat && sunat.codigo_hash, qr: sunat && sunat.cadena_qr,
+    hash: sunat && sunat.codigo_hash, qr: sunat && sunat.cadena_qr, provisional: enCola,
     cliente: payload.cliente, fecha: new Date(payload.emitida_en), cajero: st.usuario.nombre };
   $('m-pago').classList.add('oculto');
-  $('ok-doc').textContent = `${NOMBRE_DOC[st.doc]} ${res.serie}-${String(res.numero).padStart(8,'0')}`;
+  $('ok-doc').textContent = enCola ? `${NOMBRE_DOC[st.doc]} · el número se asigna al volver el internet` : `${NOMBRE_DOC[st.doc]} ${res.serie}-${String(res.numero).padStart(8,'0')}`;
   const vuelto = vueltoDe(st.pagos);
   $('ok-det').textContent = `Total ${S(res.total)}` + (credito ? ` · Al crédito en ${payload.cuotas.length} cuota(s)` : '') +
     (Number(res.retencion) > 0 ? ` · Retención ${S(res.retencion)} · Neto ${S(res.total - res.retencion)}` : '') + (vuelto > 0 ? ` · Vuelto ${S(vuelto)}` : '') +
@@ -1544,6 +1605,7 @@ $('p-confirmar').onclick = async () => {
   if (st.ctx && st.ctx.separar && st.ctx.resto > 0) $('ok-det').textContent += ` · En ${st.ctx.pedido.mesa} quedan ${S(st.ctx.resto)} por cobrar.`;
   $('m-ok').classList.remove('oculto');
   $('p-confirmar').textContent = 'Confirmar venta';
+  if (st.ctx && st.ctx.web) setTimeout(cargarWeb, 1500);
   pintarRed();
 };
 $('ok-nueva').onclick = () => {
@@ -1607,8 +1669,8 @@ async function enviarCola() {
       if (error) {
         if (esErrorDeRed(error)) break;
         const errs = leer('cola_error') || []; errs.push({ venta: p, error: error.message }); guardar('cola_error', errs);
-      } else if (data && data.numero !== p.numero) {
-        console.warn('El servidor reasignó el número', p.numero, '→', data.numero);
+      } else if (data) {
+        toast(`✓ Venta sin internet emitida: ${NOMBRE_DOC[p.tipo_doc]} ${data.serie}-${String(data.numero).padStart(8, '0')} · ${S(data.total)}`);
       }
       c = cola(); c.shift(); guardar('cola', c);
       if (data && p.tipo_doc !== 'nota_venta') enviarSunat(data.venta_id);
@@ -1629,7 +1691,7 @@ function armarTicket(v) {
   const vuelto = vueltoDe(v.pagos);
   $('ticket').innerHTML = `
     <div class="c"><b>${EMPRESA.nombre}</b><br>${EMPRESA.razon}<br>RUC ${EMPRESA.ruc}<br>${EMPRESA.dir}</div><hr>
-    <div class="c"><b>${nombreDoc}</b><br>${v.serie}-${String(v.numero).padStart(8,'0')}</div>
+    <div class="c"><b>${nombreDoc}</b><br>${v.provisional ? 'N° PENDIENTE (venta sin internet)' : `${v.serie}-${String(v.numero).padStart(8,'0')}`}</div>
     <div>Fecha: ${v.fecha.toLocaleString('es-PE')}<br>Cajero: ${v.cajero}${v.cliente.num_doc ? `<br>Cliente: ${v.cliente.nombre}<br>${v.cliente.num_doc.length === 11 ? 'RUC' : 'DNI'}: ${v.cliente.num_doc}` : ''}</div><hr>
     <table>${filas}</table><hr>
     ${v.descuento && v.descuento.monto > 0 ? `<div>Incluye descuento: -${v.descuento.monto.toFixed(2)} (${esc(v.descuento.motivo)})</div><hr>` : ''}
@@ -1641,7 +1703,7 @@ function armarTicket(v) {
     ${v.cuotas ? `<div><b>Forma de pago: CRÉDITO</b></div><table>${v.cuotas.map((c, i) => `<tr><td>Cuota ${i + 1} · vence ${c.fecha_pago.split('-').reverse().join('/')}</td><td class="r">${c.importe.toFixed(2)}</td></tr>`).join('')}</table><hr>`
       : `<table>${pagos}${vuelto > 0 ? `<tr><td>Vuelto</td><td class="r">${vuelto.toFixed(2)}</td></tr>` : ''}</table><hr>`}
     ${v.qr ? `<div class="c">${qrSvg(v.qr)}<br>Hash: ${esc(v.hash || '')}</div><hr>` : ''}
-    <div class="c">${v.doc === 'nota_venta' ? 'Documento interno. No válido como comprobante de pago.' : 'Representación impresa del comprobante electrónico.'}<br>¡Gracias por tu compra!</div>`;
+    <div class="c">${v.provisional ? 'Ticket provisional: venta hecha sin internet. El comprobante con su número se emite solo al volver la conexión.' : v.doc === 'nota_venta' ? 'Documento interno. No válido como comprobante de pago.' : 'Representación impresa del comprobante electrónico.'}<br>¡Gracias por tu compra!</div>`;
 }
 
 // ===== CUENTAS SEPARADAS =====
@@ -2219,6 +2281,249 @@ $('ci-si').onclick = async () => {
 };
 
 $('b-salir').onclick = () => { st.carrito = []; pedirPin(); };
+
+// =====================================================================
+// PEDIDOS WEB "PARA HOY" (kadima.pe/pedidos): llegan a la caja de tienda
+// alerta en la esquina + campana · validar Yape/Plin · WhatsApp · boleta · despacho
+// =====================================================================
+const WEB = { lista: [], ventas: {}, sonados: new Set(), avisados: new Set(leer('web_avisados') || []), canal: null, timer: null };
+const esCajaTienda = () => !!(st.disp && st.disp.rol !== 'digital');
+const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+const totalWeb = p => r2(Number(p.total_productos || 0) + (p.delivery_incluido ? Number(p.costo_delivery || 0) : 0));
+const horaWeb = p => (p.hora_entrega || '').slice(0, 5);
+function estadoWeb(p) {
+  if (p.estado === 'entregado') return 'entregado';
+  if (WEB.ventas[p.codigo]) return 'emitido';
+  return p.estado === 'por_validar' ? 'por_validar' : 'confirmado';
+}
+const TXT_EST_WEB = { por_validar: '💜 Validar pago', confirmado: '✓ Pago validado', emitido: '🧾 Boleta emitida', entregado: 'Entregado' };
+
+async function cargarWeb() {
+  if (!esCajaTienda() || !navigator.onLine) return;
+  const { data, error } = await sb.from('pedidos_web').select('*, pedidos_web_items(*)')
+    .eq('para_hoy', true).eq('fecha_entrega', hoyLima()).neq('estado', 'anulado').order('creado_en');
+  if (error) return msg('web-error', errorTexto(error));
+  WEB.lista = data || [];
+  WEB.ventas = {};
+  const cods = WEB.lista.map(p => p.codigo).filter(Boolean);
+  if (cods.length) {
+    const v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado_sunat,pedido_externo').in('pedido_externo', cods).eq('estado', 'emitida');
+    (v.data || []).forEach(x => { WEB.ventas[x.pedido_externo] = x; });
+  }
+  pintarAlertaWeb();
+  if (!$('m-web').classList.contains('oculto')) dibujarWeb();
+}
+function pintarAlertaWeb() {
+  const nuevos = WEB.lista.filter(p => p.estado === 'por_validar');
+  const pend = WEB.lista.filter(p => estadoWeb(p) !== 'entregado');
+  $('b-nweb').textContent = pend.length || '';
+  $('b-web').classList.toggle('alerta', nuevos.length > 0);
+  const a = $('alerta-web');
+  if (!nuevos.length) return a.classList.add('oculto');
+  const p = nuevos[0];
+  a.innerHTML = `<div class="aw-top"><span class="cmp">🔔</span> PEDIDO WEB PARA HOY</div>
+    <div class="aw-cod">${esc(p.codigo || '')} · ${S(totalWeb(p))}</div>
+    <div class="aw-sub">${esc(p.cliente_nombre || '')} · ${p.tipo_entrega === 'delivery' ? '🛵 Delivery' : '🏪 Recojo'} ${horaWeb(p)}</div>
+    ${nuevos.length > 1 ? `<div class="aw-sub"><b>+${nuevos.length - 1} pedido(s) más por validar</b></div>` : ''}
+    <button id="aw-ver">Atender ahora</button>`;
+  a.classList.remove('oculto');
+  $('aw-ver').onclick = abrirWeb;
+  if (nuevos.some(x => !WEB.sonados.has(x.id))) { nuevos.forEach(x => WEB.sonados.add(x.id)); campana(); }
+}
+// campana: suena al llegar y se repite cada 30 s mientras haya pedidos sin validar
+let audioCtx = null;
+function ctxAudio() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {}
+  return audioCtx;
+}
+['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, ctxAudio, { passive: true }));
+function campana() {
+  const ctx = ctxAudio(); if (!ctx) return;
+  try {
+    [0, 0.7].forEach(t0 => [[1, 0.35, 2.2], [2.0, 0.12, 1.6], [2.76, 0.10, 1.2], [5.4, 0.05, 0.7]].forEach(([k, vol, dur]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
+      o.type = 'sine'; o.frequency.setValueAtTime(784 * k, t); o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.start(t); o.stop(t + dur + 0.05);
+    }));
+  } catch (e) {}
+}
+function iniciarWeb() {
+  if (!esCajaTienda()) return;
+  $('b-web').classList.remove('oculto');
+  if (!WEB.canal) WEB.canal = sb.channel('caja-web').on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos_web' }, () => cargarWeb()).subscribe();
+  if (!WEB.timer) {
+    WEB.timer = setInterval(cargarWeb, 30000);
+    setInterval(() => { if (WEB.lista.some(p => p.estado === 'por_validar')) campana(); }, 30000);
+  }
+  cargarWeb();
+}
+function abrirWeb() { msg('web-error'); dibujarWeb(); $('m-web').classList.remove('oculto'); cargarWeb(); }
+$('b-web').onclick = abrirWeb;
+$('web-cerrar').onclick = () => $('m-web').classList.add('oculto');
+
+function dibujarWeb() {
+  const orden = { por_validar: 0, confirmado: 1, emitido: 2, entregado: 3 };
+  const ls = WEB.lista.slice().sort((a, b) => orden[estadoWeb(a)] - orden[estadoWeb(b)] || horaWeb(a).localeCompare(horaWeb(b)));
+  if (!ls.length) { $('web-lista').innerHTML = '<div class="vacio">No hay pedidos web para hoy todavía.</div>'; return; }
+  $('web-lista').innerHTML = ls.map(p => {
+    const e = estadoWeb(p), v = WEB.ventas[p.codigo], del = p.tipo_entrega === 'delivery';
+    const its = (p.pedidos_web_items || []).map(i => `<li>${Number(i.cantidad)} × ${esc(i.nombre || '')} <span style="color:var(--gris)">${S(Number(i.cantidad) * Number(i.precio || 0))}</span></li>`).join('');
+    const mapa = p.ubicacion_lat && p.ubicacion_lng ? ` · <a href="https://www.google.com/maps?q=${p.ubicacion_lat},${p.ubicacion_lng}" target="_blank">📍 mapa</a>` : '';
+    const acc = [];
+    if (e === 'por_validar') {
+      if (p.yape_captura) acc.push(`<button class="b-sec2" data-wcap="${p.id}">🧾 Ver captura</button>`);
+      acc.push(`<button class="b-ok" data-wval="${p.id}">✓ Pago recibido</button>`);
+    }
+    if (e !== 'por_validar' && e !== 'entregado' && p.cliente_telefono)
+      acc.push(`<button class="b-wa" data-wwa="${p.id}">💬 ${WEB.avisados.has(p.id) ? 'Reenviar confirmación' : 'Enviar confirmación'}</button>`);
+    if (e === 'confirmado') acc.push(`<button class="b-em" data-wem="${p.id}">🧾 Emitir boleta</button>`);
+    if (e === 'emitido') acc.push(`<button class="b-ok" data-wfin="${p.id}">${del ? '🛵 Despachado' : '✓ Entregado'}</button>`);
+    if (e === 'por_validar') acc.push(`<button class="b-x" data-wanu="${p.id}">Anular pedido</button>`);
+    return `<div class="wp ${e}">
+      <div class="t"><div><span class="cod">${esc(p.codigo || '')}</span><span class="est ${e}">${TXT_EST_WEB[e]}</span>
+        <div class="d">${esc(p.cliente_nombre || '')} · ${esc(p.cliente_telefono || '')}</div>
+        <div class="d">${del ? `🛵 Delivery ${horaWeb(p)} · ${esc(p.direccion || '')}${p.distrito ? ', ' + esc(p.distrito) : ''}${p.referencia ? ' (' + esc(p.referencia) + ')' : ''}${mapa}` : `🏪 Recojo en tienda ${horaWeb(p)}`}</div>
+        ${p.notas ? `<div class="d">📝 ${esc(p.notas)}</div>` : ''}</div>
+        <div style="text-align:right"><div class="tot">${S(totalWeb(p))}</div><div class="d">Op. ${esc(p.yape_operacion || '—')}</div>
+        ${p.delivery_incluido && Number(p.costo_delivery) > 0 ? `<div class="d">incl. delivery ${S(p.costo_delivery)}</div>` : ''}</div></div>
+      <ul>${its}</ul>
+      ${v ? `<div class="d">🧾 ${NOMBRE_DOC[v.tipo_doc] || v.tipo_doc} ${v.serie}-${String(v.numero).padStart(8, '0')} · ${NOMBRE_SUNAT[v.estado_sunat] || v.estado_sunat || ''}</div>` : ''}
+      <div class="acc">${acc.join('')}</div></div>`;
+  }).join('');
+}
+async function actualizarWeb(p, cambios) {
+  const { error } = await sb.from('pedidos_web').update({ ...cambios, actualizado_por: st.usuario.nombre }).eq('id', p.id);
+  if (error) { msg('web-error', errorTexto(error)); return false; }
+  Object.assign(p, cambios); pintarAlertaWeb(); dibujarWeb(); return true;
+}
+function textoConfirmacion(p) {
+  const its = (p.pedidos_web_items || []).map(i => `• ${Number(i.cantidad)} × ${i.nombre}`).join('\n');
+  const donde = p.tipo_entrega === 'delivery' ? `Te lo enviamos hoy a las ${horaWeb(p)} a ${p.direccion || 'tu dirección'}.` : `Lo tendremos listo para recoger en tienda hoy a las ${horaWeb(p)}.`;
+  return `Hola${p.cliente_nombre ? ' ' + p.cliente_nombre.split(' ')[0] : ''} 👋, te saluda Kadima.\n✅ Confirmamos tu pago de ${S(totalWeb(p))} por tu pedido *${p.codigo}*.\n\n${its}\n\n${donde}\n¡Gracias por tu compra! 🧁`;
+}
+$('web-lista').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  msg('web-error');
+  const id = Number(b.dataset.wcap || b.dataset.wval || b.dataset.wwa || b.dataset.wem || b.dataset.wfin || b.dataset.wanu);
+  const p = WEB.lista.find(x => x.id === id); if (!p) return;
+  if (b.dataset.wcap) {
+    const win = window.open('', '_blank');
+    const { data, error } = await sb.storage.from('pagos-web').createSignedUrl(p.yape_captura, 600);
+    if (error || !data) { if (win) win.close(); return msg('web-error', 'No se pudo abrir la captura: ' + errorTexto(error || { message: 'sin archivo' })); }
+    if (win) win.location.href = data.signedUrl; else window.open(data.signedUrl, '_blank');
+    return;
+  }
+  if (b.dataset.wval) {
+    if (!confirm(`¿Llegó el pago de ${S(totalWeb(p))} (op. ${p.yape_operacion || '—'}) a la cuenta de Kadima?\n\nRevísalo en la app de Yape/Plin antes de confirmar.`)) return;
+    await actualizarWeb(p, { estado: 'confirmado', pago_validado: true, pago_validado_por: st.usuario.nombre, pago_validado_en: new Date().toISOString() });
+    return;
+  }
+  if (b.dataset.wwa) {
+    window.open(`https://wa.me/51${String(p.cliente_telefono).replace(/\D/g, '').slice(-9)}?text=${encodeURIComponent(textoConfirmacion(p))}`, '_blank');
+    WEB.avisados.add(p.id); guardar('web_avisados', [...WEB.avisados].slice(-200)); dibujarWeb();
+    return;
+  }
+  if (b.dataset.wem) return emitirWeb(p);
+  if (b.dataset.wfin) {
+    const del = p.tipo_entrega === 'delivery', propio = p.delivery_modo === 'cliente';
+    const cambios = { estado: 'entregado' };
+    if (del && !propio) {
+      const t = prompt(`🛵 ${p.codigo}: ¿cuánto se pagó al InDrive? (S/)`); if (t === null) return;
+      const v = r2(Number(String(t).replace(',', '.')));
+      if (!(v >= 0) || String(t).trim() === '') return msg('web-error', 'Escribe el monto pagado al InDrive.');
+      Object.assign(cambios, { delivery_costo_real: v, delivery_despachado_en: new Date().toISOString(), delivery_despachado_por: st.usuario.nombre });
+    } else if (!confirm(`¿${p.codigo} ya ${del ? 'salió con el InDrive del cliente' : 'fue entregado al cliente'}?`)) return;
+    await actualizarWeb(p, cambios);
+    return;
+  }
+  if (b.dataset.wanu) {
+    if (!confirm(`¿Anular el pedido ${p.codigo}?\n\nSi el cliente ya pagó, hay que devolverle el dinero.`)) return;
+    await actualizarWeb(p, { estado: 'anulado' });
+    WEB.lista = WEB.lista.filter(x => x.id !== p.id); pintarAlertaWeb(); dibujarWeb();
+  }
+};
+// carga el pedido en la venta: productos reales (descuentan stock de tienda) + delivery, canal E-commerce
+function emitirWeb(p) {
+  if (st.carrito.length || st.ctx) return msg('web-error', 'Primero termina o vacía la venta actual.');
+  const cw = canalPedido(p.codigo);
+  if (!cw) return msg('web-error', 'No existe el canal "E-commerce" (venta web) en la tabla canales. Créalo antes de emitir.');
+  const lineas = [], faltan = [];
+  (p.pedidos_web_items || []).forEach(i => {
+    const prod = st.productos.find(x => x.id === Number(i.producto_id)) || st.productos.find(x => x.nombre === i.nombre);
+    if (!prod) return faltan.push(i.nombre);
+    lineas.push({ producto_id: prod.id, nombre: prod.nombre, precio_unit: Number(i.precio), cantidad: Number(i.cantidad), afecto_igv: prod.afecto_igv,
+      area: prod.area_preparacion, nota: null, unidad: prod.unidad_medida, bloq: true });
+  });
+  if (faltan.length) return msg('web-error', `No se encuentra en caja: ${faltan.join(', ')}. Revisa que el producto esté activo y vendible.`);
+  if (p.delivery_incluido && Number(p.costo_delivery) > 0) {
+    const sv = (st.conceptos || []).find(x => x.codigo === 'SV-901');
+    if (!sv) return msg('web-error', 'Falta el concepto SV-901 (delivery) en productos.');
+    lineas.push({ producto_id: sv.id, nombre: `DELIVERY PEDIDO N° ${p.codigo}`, precio_unit: Number(p.costo_delivery), cantidad: 1, afecto_igv: true, area: null, nota: null, fijo: true });
+  }
+  st.carrito = lineas;
+  st.ctx = { tipo: 'pedido', codigo: p.codigo, cobro: 'total', web: p, pedido: { mesa: `pedido web ${p.codigo}` } };
+  canalVenta(cw.id);
+  $('docs').querySelector('[data-doc="boleta"]').click();
+  $('m-web').classList.add('oculto'); dibujarCarrito();
+  toast(`Pedido ${p.codigo} cargado: revisa y dale a Cobrar (el pago Yape/Plin ya va marcado).`);
+}
+
+// =====================================================================
+// BANDEJA SUNAT: rechazados, o sin enviar por más de 1 hora
+// =====================================================================
+function motivoNube(r) {
+  if (!r) return 'No se pudo enviar todavía (sin respuesta de Nubefact).';
+  if (typeof r === 'string') { try { r = JSON.parse(r); } catch (e) { return r; } }
+  const m = r.errors || r.error || r.sunat_description || r.sunat_note || r.mensaje;
+  return String(m || JSON.stringify(r)).slice(0, 300);
+}
+async function cargarSunat() {
+  if (!navigator.onLine || !st.disp) return null;
+  const hace1h = new Date(Date.now() - 3600e3).toISOString(), hace7d = new Date(Date.now() - 7 * 864e5).toISOString();
+  const sel = 'id,tipo_doc,serie,numero,total,emitida_en,estado_sunat,respuesta_nubefact,canal_id,clientes(nombre,num_doc)';
+  const cp = (st.canales || []).find(c => c.nombre === 'Pedidos');
+  const base = () => { let q = sb.from('ventas').select(sel).eq('estado', 'emitida').neq('tipo_doc', 'nota_venta').gt('emitida_en', hace7d); if (cp) q = q.neq('canal_id', cp.id); return q; };
+  const [a, b] = await Promise.all([
+    base().eq('estado_sunat', 'rechazado').order('id', { ascending: false }).limit(50),
+    base().eq('estado_sunat', 'pendiente').is('respuesta_nubefact', null).lt('emitida_en', hace1h).order('id', { ascending: false }).limit(50),
+  ]);
+  if (a.error || b.error) return null;
+  return [...(a.data || []), ...(b.data || [])];
+}
+async function contarSunat() {
+  const ls = await cargarSunat(); if (!ls) return;
+  $('b-nsunat').textContent = ls.length; $('b-sunat').classList.toggle('oculto', !ls.length);
+  return ls;
+}
+$('b-sunat').onclick = async () => {
+  msg('sn-error'); $('sn-lista').innerHTML = '<div class="vacio">Cargando…</div>'; $('m-sunat').classList.remove('oculto');
+  dibujarSunat(await contarSunat());
+};
+function dibujarSunat(ls) {
+  if (!ls) return msg('sn-error', 'No se pudo cargar (revisa el internet).');
+  $('sn-lista').innerHTML = ls.length ? ls.map(v => `<div class="sn"><div class="t"><span>${NOMBRE_DOC[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8, '0')}</span><span>${S(v.total)}</span></div>
+    <div class="d" style="font-size:13px;color:var(--gris)">${new Date(v.emitida_en).toLocaleString('es-PE')}${v.clientes && v.clientes.num_doc ? ' · ' + esc(v.clientes.nombre || '') + ' ' + v.clientes.num_doc : ''} · ${NOMBRE_SUNAT[v.estado_sunat] || v.estado_sunat}</div>
+    <div class="m">${esc(motivoNube(v.respuesta_nubefact))}</div>
+    <button class="btn-sec" data-sre="${v.id}">🔁 Reenviar a SUNAT</button></div>`).join('') : '<div class="vacio">✓ Todo aceptado. No hay comprobantes pendientes.</div>';
+}
+$('sn-lista').onclick = async e => {
+  const b = e.target.closest('[data-sre]'); if (!b) return;
+  b.disabled = true; b.textContent = 'Enviando…';
+  const r = await enviarSunat(Number(b.dataset.sre), 20000);
+  toast(r && !r.error ? '✓ Enviado. Si es boleta, SUNAT la acepta con el resumen del día.' : 'Sigue sin aceptarse: ' + ((r && r.error) || 'sin respuesta'));
+  dibujarSunat(await contarSunat());
+};
+$('sn-cerrar').onclick = () => $('m-sunat').classList.add('oculto');
+setInterval(contarSunat, 10 * 60000);
+
+// RUC: el dígito verificador debe cuadrar (evita rechazos de SUNAT por RUC mal tipeado)
+function rucValido(r) {
+  if (!/^(10|15|17|20)\d{9}$/.test(r)) return false;
+  const p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2], s = p.reduce((a, w, i) => a + w * Number(r[i]), 0);
+  let dv = 11 - (s % 11); if (dv === 10) dv = 0; else if (dv === 11) dv = 1;
+  return dv === Number(r[10]);
+}
 
 // ===== INSTALABLE (PWA) =====
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

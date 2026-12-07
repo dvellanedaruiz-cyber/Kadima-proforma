@@ -359,7 +359,7 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
           <div class="fila">
             <div><label>Facturación</label><select data-k="facturacion"><option value="normal">Normal (se cobra por pedido)</option><option value="mensual">🏫 Factura mensual al crédito</option></select></div>
             <div id="f-cmen-w" class="oculto"><label>Cliente mensual</label><select id="f-cmen"></select></div>
-            <div id="f-comp-w"><label>Comprobante (pregúntale al cliente)</label><select data-k="comprobante_modo"><option value="separados">📄📄 Dos: uno por el adelanto y otro por el saldo</option><option value="unico">🧾 Uno solo al final por el total</option></select></div>
+            <div id="f-comp-w"><label>Comprobante (pregúntale al cliente)</label><select data-k="comprobante_modo"><option value="unico">🧾 Uno solo al final por el total (adelanto con nota de venta)</option><option value="separados">📄📄 Dos: uno por el adelanto y otro por el saldo</option></select></div>
           </div>
           <div class="fila">
             <div style="max-width:150px"><label>🎂 Ocasión (opcional)</label><select data-k="ocasion_tipo"><option value="">—</option><option value="cumpleanos">Cumpleaños</option><option value="aniversario">Aniversario</option><option value="otro">Otra fecha</option></select></div>
@@ -994,7 +994,7 @@ function filtrarRango(q, campoEstado = 'estado') {
 
 async function cargarCentral() {
   const tareas = [];
-  if (st.origen !== 'enc') tareas.push(filtrarRango(sb.from('pedidos_web').select('*, pedidos_web_items(nombre,cantidad,precio,de_tienda,tienda_estado)').neq('estado', 'anulado')));
+  if (st.origen !== 'enc') tareas.push(filtrarRango(sb.from('pedidos_web').select('*, pedidos_web_items(nombre,cantidad,precio,de_tienda,tienda_estado)').neq('estado', 'anulado').not('para_hoy', 'is', true)));
   else tareas.push(Promise.resolve({ data: [] }));
   if (st.origen !== 'web') tareas.push(filtrarRango(sb.from('pedidos_encargo')
     .select('*, pedidos_encargo_items(*), pedidos_encargo_fotos(id,item_orden,ruta), pedidos_encargo_pagos(id,tipo,metodo,monto,operacion,creado_en,registrado_por)')
@@ -2021,7 +2021,7 @@ function nuevoForm(base = {}) {
     id: null, codigo: null, estado: null, canal: 'whatsapp', cliente_nombre: '', cliente_telefono: '', cliente_doc: '',
     fecha_entrega: '', hora_entrega: '', tipo_entrega: 'recojo', direccion: '', distrito: '', referencia: '',
     costo_delivery: '', notas: '', items: [], fotosBorrar: [], ubicacion_lat: null, ubicacion_lng: null, ubicacion_link: '',
-    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'separados', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', ...base,
+    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'unico', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', ...base,
   };
   pintarForm();
 }

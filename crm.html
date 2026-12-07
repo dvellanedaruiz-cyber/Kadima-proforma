@@ -782,7 +782,7 @@ async function cargarHistorial() {
   const c = st.ficha;
   const tareas = [
     sb.from('pedidos_encargo').select('codigo,estado,fecha_entrega,creado_en,total_productos,costo_delivery,perdida_motivo,pedidos_encargo_items(descripcion,cantidad)').eq('cliente_id', c.id),
-    sb.from('pedidos_web').select('codigo,estado,fecha_entrega,creado_en,total_productos,costo_delivery,pedidos_web_items(nombre,cantidad)').eq('cliente_id', c.id),
+    sb.from('pedidos_web').select('codigo,estado,fecha_entrega,creado_en,total_productos,costo_delivery,para_hoy,pedidos_web_items(nombre,cantidad)').eq('cliente_id', c.id),
   ];
   if (c.num_doc) tareas.push(sb.from('clientes').select('id').eq('num_doc', c.num_doc));
   const [e, w, cl] = await Promise.all(tareas);
@@ -794,7 +794,7 @@ async function cargarHistorial() {
   }
   const filas = [
     ...(e.data || []).map(p => ({ f: p.fecha_entrega || limaDia(p.creado_en), o: '💬 WhatsApp/tienda', doc: p.codigo, det: (p.pedidos_encargo_items || []).map(i => `${Number(i.cantidad)} × ${i.descripcion}`).join('; '), t: Number(p.total_productos || 0) + Number(p.costo_delivery || 0), est: p.perdida_motivo ? `Perdida: ${p.perdida_motivo}` : ESTADOS[p.estado] || p.estado })),
-    ...(w.data || []).map(p => ({ f: p.fecha_entrega || limaDia(p.creado_en), o: '🌐 Web', doc: p.codigo, det: (p.pedidos_web_items || []).map(i => `${Number(i.cantidad)} × ${i.nombre}`).join('; '), t: Number(p.total_productos || 0) + Number(p.costo_delivery || 0), est: ESTADOS[p.estado] || p.estado })),
+    ...(w.data || []).map(p => ({ f: p.fecha_entrega || limaDia(p.creado_en), o: p.para_hoy ? '🛵 Web para hoy' : '🌐 Web encargo', doc: p.codigo, det: (p.pedidos_web_items || []).map(i => `${Number(i.cantidad)} × ${i.nombre}`).join('; '), t: Number(p.total_productos || 0) + Number(p.costo_delivery || 0), est: ESTADOS[p.estado] || p.estado })),
     ...ventas.map(v => ({ f: limaDia(v.emitida_en), o: '🏪 Caja', doc: `${v.serie}-${v.numero}`, det: (v.venta_items || []).map(i => `${Number(i.cantidad)} × ${i.descripcion}`).join('; '), t: Number(v.total), est: v.estado === 'anulada' ? 'Anulada' : 'Emitida' })),
   ].sort((a, b) => b.f.localeCompare(a.f));
   $('fi-hist').innerHTML = filas.map(x => `<tr><td>${fechaCorta(x.f)}</td><td>${x.o}</td><td>${esc(x.doc)}</td><td><small>${esc(x.det).slice(0, 160)}</small></td><td class="n">${S(x.t)}</td><td>${esc(x.est)}</td></tr>`).join('')

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#7A2E3D">
 <title>Haz tu pedido — Kadima | Panadería y Pastelería</title>
-<meta name="description" content="Pide tus panes, tortas y postres de Kadima. Recojo en tienda o delivery en San Juan de Lurigancho. Paga con Yape.">
+<meta name="description" content="Pide tus panes, tortas y postres de Kadima. Recojo en tienda o delivery en San Juan de Lurigancho. Paga con Yape o Plin.">
 <link rel="icon" href="/Kadima_Logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -380,7 +380,7 @@
 </header>
 
 <main class="wrap">
-  <div class="banner"><div><b id="banner-txt"></b><small>Recojo en tienda o delivery · Paga con Yape</small></div><span class="banner-ico" aria-hidden="true">🥐</span></div>
+  <div class="banner"><div><b id="banner-txt"></b><small>Recojo en tienda o delivery · Paga con Yape o Plin</small></div><span class="banner-ico" aria-hidden="true">🥐</span></div>
   <div class="aviso-modo oculto" id="aviso-modo"></div>
   <section id="carr-top" class="oculto"><h3 class="g-tit">🔥 Más vendidos</h3><div class="carr" id="top"></div></section>
   <section id="carr-mejor" class="oculto"><h3 class="g-tit">⭐ Mejor calificados</h3><div class="carr" id="mejor"></div></section>
@@ -518,35 +518,35 @@
       </div>
     </div>
 
-    <div class="sub-title">Paga con Yape</div>
+    <div class="sub-title">Paga con Yape o Plin</div>
     <div class="yape-box">
       <div class="yape-qr" id="yape-qr"><img id="yape-qr-img" alt="QR de Yape de Kadima"></div>
       <div>
-        <div>Yapea exactamente</div>
+        <div>Paga exactamente (Yape o Plin)</div>
         <div class="yape-monto">S/ <span id="yape-monto">0.00</span></div>
         <div class="yape-dato">Número: <strong id="yape-numero"></strong><button type="button" class="copiar" id="btn-copiar">Copiar</button></div>
         <div class="yape-dato">A nombre de: <strong id="yape-titular"></strong></div>
         <ol class="pasos">
-          <li>Escanea el QR o yapea al número.</li>
-          <li>Toma una <b>captura</b> de tu constancia de Yape.</li>
+          <li>Escanea el QR o paga al número desde Yape o Plin.</li>
+          <li>Toma una <b>captura</b> de tu constancia de Yape o Plin.</li>
           <li>Adjúntala abajo, escribe el <b>número de operación</b> y confirma.</li>
         </ol>
       </div>
     </div>
     <div class="field-row">
       <div class="field full">
-        <label for="operacion">N° de operación de Yape</label>
+        <label for="operacion">N° de operación (Yape o Plin)</label>
         <input type="text" id="operacion" inputmode="numeric" maxlength="20" placeholder="Ej. 01234567">
       </div>
       <div class="field full">
-        <label for="captura">Captura del Yape <span style="color:#b3261e">*</span></label>
-        <label class="cap-box" id="cap-box"><input type="file" id="captura" accept="image/*" hidden><span id="cap-txt">📷 Toca para adjuntar la captura de tu Yape</span><img id="cap-img" class="oculto" alt="Captura del Yape"></label>
+        <label for="captura">Captura del pago <span style="color:#b3261e">*</span></label>
+        <label class="cap-box" id="cap-box"><input type="file" id="captura" accept="image/*" hidden><span id="cap-txt">📷 Toca para adjuntar la captura de tu Yape o Plin</span><img id="cap-img" class="oculto" alt="Captura del pago"></label>
       </div>
     </div>
 
     <button class="pay-btn" id="btn-confirmar">Confirmar pedido</button>
     <div class="error" id="error"></div>
-    <div class="pay-note">Validamos tu Yape y te confirmamos por WhatsApp. Al confirmar aceptas los <a href="/terminos_kadima.html">términos y condiciones</a>.</div>
+    <div class="pay-note">Validamos tu pago y te confirmamos por WhatsApp. Al confirmar aceptas los <a href="/terminos_kadima.html">términos y condiciones</a>.</div>
   </section>
 
   <!-- ============ CONFIRMACIÓN ============ -->
@@ -554,7 +554,7 @@
     <h3>¡Recibimos tu pedido!</h3>
     <div class="code-box" id="codigo-pedido"></div>
     <p id="resumen-entrega"></p>
-    <p>Ya tenemos tu captura del Yape. La validamos y te confirmamos por WhatsApp. Si quieres, también puedes escribirnos con el detalle de tu pedido.</p>
+    <p>Ya tenemos la captura de tu pago. La validamos y te confirmamos por WhatsApp. Si quieres, también puedes escribirnos con el detalle de tu pedido.</p>
     <a class="wa-btn" id="wa-link" target="_blank" rel="noopener">💬 Escribirnos por WhatsApp</a>
     <div><button type="button" class="como-link" id="btn-seguir" style="margin-top:18px">← Volver a la tienda</button></div>
   </section>
@@ -979,9 +979,9 @@
       : delivery ? '+ delivery (te confirmamos el costo por WhatsApp)' : '+ delivery: calculando…';
     $('yape-monto').textContent = soles(total() + d);
     const av = $('aviso-delivery');
-    if (av) av.textContent = d ? `🛵 Delivery a tu ubicación: S/ ${soles(d)} (≈ ${String(delivery.km).replace('.', ',')} km${delivery.punta ? ', en hora punta' : ''}). Ya está incluido en el monto a yapear.`
-      : delivery && delivery.motivo === 'fuera_zona' ? '🛵 Tu dirección está fuera de nuestra zona de reparto. Yapea solo los productos: te confirmamos por WhatsApp si llegamos y el costo del envío.'
-      : delivery && delivery.motivo === 'error' ? '🛵 No pudimos calcular el delivery en este momento. Yapea solo los productos: te confirmamos el costo del envío por WhatsApp.'
+    if (av) av.textContent = d ? `🛵 Delivery a tu ubicación: S/ ${soles(d)} (≈ ${String(delivery.km).replace('.', ',')} km${delivery.punta ? ', en hora punta' : ''}). Ya está incluido en el monto a pagar.`
+      : delivery && delivery.motivo === 'fuera_zona' ? '🛵 Tu dirección está fuera de nuestra zona de reparto. Paga solo los productos: te confirmamos por WhatsApp si llegamos y el costo del envío.'
+      : delivery && delivery.motivo === 'error' ? '🛵 No pudimos calcular el delivery en este momento. Paga solo los productos: te confirmamos el costo del envío por WhatsApp.'
       : (ubicacion && !confirmada ? '🛵 Confirma tu ubicación en el mapa para calcular el delivery.' : '🛵 El costo del delivery depende de la distancia. Marca y confirma tu ubicación para calcularlo.');
   }
   async function cotizarDelivery() {
@@ -1303,9 +1303,9 @@
     if (tipoEntrega === 'delivery' && confirmada && !delivery) return err('Estamos calculando el delivery, espera un segundo y vuelve a intentar.');
     if (datos.nombre.length < 3) return err('Escribe tu nombre completo.');
     if (!/^9\d{8}$/.test(tel)) return err('El celular debe tener 9 dígitos y empezar con 9.');
-    if (datos.yape_operacion.replace(/\D/g, '').length < 4) return err('Escribe el número de operación de tu Yape.');
+    if (datos.yape_operacion.replace(/\D/g, '').length < 4) return err('Escribe el número de operación de tu Yape o Plin.');
 
-    if (!capturaBlob) { $('cap-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return err('Adjunta la captura de tu Yape.'); }
+    if (!capturaBlob) { $('cap-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); return err('Adjunta la captura de tu Yape o Plin.'); }
 
     $('btn-confirmar').disabled = true; $('btn-confirmar').textContent = 'Subiendo captura…';
     try { datos.yape_captura = await subirCaptura(); }
@@ -1354,11 +1354,11 @@
       if (datos.lat != null || ubicLink) lineas.push(`• *Ubicación:* ${ubicLink || mapsUrl(datos.lat, datos.lng)}`);
     }
     if (datos.notas) lineas.push(`• *Indicaciones:* ${datos.notas}`);
-    lineas.push(`• *Yape N° operación:* ${datos.yape_operacion}`, ``);
-    lineas.push(`Ya subí la captura del Yape en la web.`);
+    lineas.push(`• *N° operación (Yape/Plin):* ${datos.yape_operacion}`, ``);
+    lineas.push(`Ya subí la captura del pago en la web.`);
     $('wa-link').href = `https://wa.me/${CONFIG.WHATSAPP_NUMBER}?text=${encodeURIComponent(lineas.join('\n'))}`;
 
-    carts[MODO] = {}; cart = carts[MODO]; guardar('carrito_' + MODO, {}); capturaBlob = null; $('cap-img').classList.add('oculto'); $('cap-txt').textContent = '📷 Toca para adjuntar la captura de tu Yape'; $('operacion').value = ''; ubicacion = null; ubicLink = ''; delivery = null; confirmada = false; manual = false; $('maps-link').value = '';
+    carts[MODO] = {}; cart = carts[MODO]; guardar('carrito_' + MODO, {}); capturaBlob = null; $('cap-img').classList.add('oculto'); $('cap-txt').textContent = '📷 Toca para adjuntar la captura de tu Yape o Plin'; $('operacion').value = ''; ubicacion = null; ubicLink = ''; delivery = null; confirmada = false; manual = false; $('maps-link').value = '';
     guardar('cliente', { nombre: datos.nombre, telefono: datos.telefono, distrito: datos.distrito, direccion: datos.direccion, referencia: datos.referencia });
     $('checkout').style.display = 'none';
     $('cart-bar').style.display = 'none';
