@@ -1516,7 +1516,14 @@ async function abrirPago(id, opts = {}) {
   ]);
   if (pd.error) return alert(errTxt(pd.error));
   const ped = pd.data;
-  const v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en');
+  let v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en');
+  // reparación: si ya hay una boleta/factura por el TOTAL que reemplazó a la nota de venta del adelanto, pero la nota quedó emitida, se anula ahora
+  const nvSueltas = notasYaCanjeadas(ped, v.data || []);
+  if (nvSueltas.length) {
+    const an = await sb.rpc('canjear_notas_pedido', { p_ids: nvSueltas.map(x => x.id) });
+    if (an.error) alert(`⚠️ La nota de venta ${nvSueltas.map(nvTxt).join(', ')} ya fue reemplazada por la boleta/factura del total, pero no se pudo anular: ${errTxt(an.error)}`);
+    else { toast(`Nota de venta ${nvSueltas.map(nvTxt).join(', ')} anulada (ya estaba reemplazada por el comprobante del total)`); v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en'); }
+  }
   $('p-reg').checked = false;
   st.cobro = { anulando: null, ped, ventas: v.data || [], manual: man.data || [], doc: 'boleta', tipo: 'adelanto', listos: {}, det: 'detalle', reg: false,
     confirmar: !!opts.confirmar && ped.estado === 'cotizado', confirmado: false, post: opts.post || null };
@@ -1565,6 +1572,15 @@ function pintarCobro() {
 const nvAdelantos = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' && Number(v.total) > 0);
 const enCanje = () => { const c = st.cobro; return !!c && c.tipo !== 'adelanto' && c.doc !== 'nota_venta' && nvAdelantos(c).length > 0; };
 const nvTxt = v => `${v.serie}-${String(v.numero).padStart(8, '0')}`;
+// notas de venta de adelanto que siguen emitidas aunque ya existe una boleta/factura válida por el total del pedido (la que las reemplaza)
+function notasYaCanjeadas(ped, ventas) {
+  const del = ped.tipo_entrega === 'delivery' ? Number(ped.costo_delivery || 0) : 0, total = r2(Number(ped.total_productos || 0) + del);
+  const nvs = ventas.filter(v => v.estado === 'emitida' && v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' && Number(v.total) > 0);
+  if (!nvs.length || !(total > 0)) return [];
+  const finales = ventas.filter(v => v.estado === 'emitida' && v.tipo_doc !== 'nota_venta' && v.tipo_cobro !== 'adelanto' && v.estado_sunat !== 'rechazado');
+  const cubre = r2(finales.reduce((a, v) => a + Number(v.total), 0));
+  return cubre >= total - 0.01 ? nvs.filter(n => finales.some(b => b.emitida_en > n.emitida_en)) : [];
+}
 // modo elegido al tomar el pedido: 'unico' = adelanto con nota de venta y un solo comprobante final por el total;
 // 'separados' = boleta/factura por el adelanto y otra por el saldo
 const esUnico = () => st.cobro?.ped?.comprobante_modo === 'unico';
@@ -1647,6 +1663,7 @@ function montosCobro() {
 }
 function calcCobro() {
   const x = montosCobro();
+  if (!(st.cobro && st.cobro.emitiendo)) $('p-ok').textContent = x.nv ? `Emitir ${CORTO[st.cobro.doc] || 'comprobante'} por ${S(x.total)} · cobrar ahora ${S(x.neto)}` : 'Emitir comprobante';
   $('p-calc').innerHTML = `${x.ant ? `<span>Total del pedido</span><b>${S(x.m + x.d)}</b><span>Menos adelanto (regularizado)</span><b>− ${S(x.ant)}</b>` : ''}<span>${x.ant ? 'A pagar ahora' : 'Total del comprobante'}</span><b class="g">${S(x.total)}</b>${x.nv ? `<span>Menos adelanto (nota de venta)</span><b>− ${S(x.nv)}</b><span>A cobrar ahora</span><b class="g">${S(x.cobrar)}</b>` : ''}${x.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(x.ret)}</b><span>Neto a cobrar</span><b class="g">${S(x.neto)}</b>` : ''}`;
 }
 $('p-reg').onchange = () => {
@@ -1699,7 +1716,7 @@ $('p-ok').onclick = async () => {
   if (!c || c.emitiendo) return;
   c.emitiendo = true; $('p-ok').disabled = true; $('p-ok').textContent = 'Emitiendo…';
   try { await emitirCobro(); }
-  finally { c.emitiendo = false; $('p-ok').disabled = false; $('p-ok').textContent = 'Emitir comprobante'; }
+  finally { c.emitiendo = false; $('p-ok').disabled = false; calcCobro(); }
 };
 async function emitirCobro() {
   const err = t => { $('p-error').textContent = t; };
@@ -1750,7 +1767,11 @@ async function emitirCobro() {
     if (error) throw error;
     // se confirma solo con PCT_CONFIRMAR (30%) o más pagado (adelanto o pago total)
     // canje: la nota de venta del adelanto queda anulada (la reemplaza este comprobante)
-    if (nvIds.length) { const an = await sb.rpc('canjear_notas_pedido', { p_ids: nvIds }); if (an.error) alert('Comprobante emitido, pero no se pudo anular la nota de venta' + (/canjear_notas_pedido/.test(an.error.message) ? ': falta correr 54_canje_notas.sql en Supabase.' : ': ' + errTxt(an.error))); }
+    if (nvIds.length) {
+      let an = await sb.rpc('canjear_notas_pedido', { p_ids: nvIds });
+      if (an.error) an = await sb.rpc('canjear_notas_pedido', { p_ids: nvIds });   // un reintento
+      if (an.error) alert('⚠️ Comprobante emitido, pero NO se pudo anular la nota de venta del adelanto' + (/canjear_notas_pedido/.test(an.error.message) ? ': falta correr 54_canje_notas.sql en Supabase.' : ': ' + errTxt(an.error)) + '\n\nEl pedido mostrará pagado de más hasta que se anule. Vuelve a abrir el cobro del pedido para reintentar.');
+    }
     const pagadoAhora = r2(k.pagado + x.cobrar), llega50 = k.total > 0 && pagadoAhora > 0.009 && pagadoAhora >= r2(k.total * PCT_CONFIRMAR) - 0.01;
     if ((c.confirmar || p.estado === 'cotizado') && !c.confirmado && !llega50) toast(`Adelanto menor al ${Math.round(PCT_CONFIRMAR * 100)}% (${S(pagadoAhora)} de ${S(k.total)}): el pedido sigue como cotización. Se confirma al llegar a ${S(r2(k.total * PCT_CONFIRMAR))}.`);
     if ((c.confirmar || p.estado === 'cotizado') && !c.confirmado && llega50) {
