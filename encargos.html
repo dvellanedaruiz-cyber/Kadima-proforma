@@ -398,6 +398,11 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
         <div class="bloque">
           <h3>💵 Pago</h3>
           <p class="ayuda" style="margin:0 0 10px">Con <b>💵 Cobrar adelanto y confirmar</b> se emite la nota de venta, boleta o factura por el monto, y recién ahí el pedido se confirma y pasa a la Central.</p>
+          <div class="fila" id="f-desc-w" style="align-items:flex-end;margin-bottom:10px">
+            <div style="max-width:150px"><label>🏷️ Descuento</label><div class="seg" id="f-desc-tipo"><button type="button" data-v="monto" class="activa">S/</button><button type="button" data-v="pct">%</button></div></div>
+            <div style="max-width:140px"><label id="f-desc-l">Monto S/</label><input id="f-desc-val" type="number" min="0" step="0.5" placeholder="0"></div>
+            <div class="ayuda" id="f-desc-info" style="margin:0 0 8px"></div>
+          </div>
           <div class="resumen" id="f-resumen"></div>
         </div>
         <div class="acciones-form">
@@ -651,8 +656,6 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
     <div id="p-form" style="margin-top:12px">
       <label>Comprobante</label>
       <div class="seg" id="p-docs" style="margin-bottom:10px"><button data-d="nota_venta">Nota de venta</button><button data-d="boleta" class="activa">Boleta</button><button data-d="factura">Factura</button></div>
-      <label>Detalle en el comprobante</label>
-      <div class="seg" id="p-det" style="margin-bottom:10px"><button data-x="resumen" class="activa">Resumido: PEDIDO N°</button><button data-x="detalle">Con detalle de productos</button></div>
       <label>Cobro</label>
       <div class="seg" id="p-tipos" style="margin-bottom:10px"><button data-t="adelanto" class="activa">Adelanto</button><button data-t="saldo">Saldo</button><button data-t="total">Pago total</button></div>
       <div id="p-canje" class="oculto" style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:13px"></div>
@@ -674,7 +677,7 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
       <div class="p-calc" id="p-calc"></div>
       <button class="btn" id="p-ok" style="width:100%">Emitir comprobante</button>
       <div class="error" id="p-error"></div>
-      <p class="ayuda">Se emite con la misma serie de la caja de tienda y queda en el turno de la Caja Digital, pero el cierre de caja lo muestra aparte (no entra al cuadre de la cajera). El detalle del pedido no va al comprobante: solo “PEDIDO N° …” y “DELIVERY PEDIDO N° …”.</p>
+      <p class="ayuda">Se emite con la misma serie de la caja de tienda y queda en el turno de la Caja Digital, pero el cierre de caja lo muestra aparte (no entra al cuadre de la cajera). El comprobante sale con el detalle de los productos del pedido.</p>
     </div>
     <div id="p-listo" class="oculto"></div>
   </div>
@@ -710,6 +713,21 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const errTxt = e => { const m = (e && (e.message || e.error_description)) || String(e); return /fetch|network/i.test(m) ? 'Sin conexión a internet.' : /Invalid login/i.test(m) ? 'Correo o contraseña incorrectos.' : m; };
 const S = (n, d = 2) => n == null || isNaN(n) ? '—' : 'S/ ' + Number(n).toFixed(d);
 const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+// descuento del pedido: en % o en soles, sobre el total de productos (no sobre el delivery)
+const montoDescuento = (bruto, tipo, valor) => { const v = Number(valor || 0); if (!(v > 0) || !(bruto > 0)) return 0; return Math.min(tipo === 'pct' ? r2(bruto * v / 100) : r2(v), r2(bruto)); };
+const txtDescuento = (tipo, valor) => tipo === 'pct' ? ` (${Number(valor)}%)` : '';
+// productos del pedido con el descuento repartido en sus precios (para que el comprobante salga ya con el precio rebajado)
+function itemsNetos(p) {
+  const its = (p.pedidos_encargo_items || []).slice().sort((a, b) => a.orden - b.orden).map(i => ({ ...i, precio_unit: Number(i.precio_unit), cantidad: Number(i.cantidad) }));
+  const bruto = r2(its.reduce((a, i) => a + r2(i.precio_unit * i.cantidad), 0)), D = Math.min(r2(p.descuento_monto), bruto);
+  if (!(D > 0)) return { its, neto: bruto, bruto, D: 0 };
+  let resto = D;
+  its.forEach((i, k) => {
+    const imp = r2(i.precio_unit * i.cantidad), d = k === its.length - 1 ? r2(resto) : r2(D * imp / bruto); resto = r2(resto - d);
+    i.precio_unit = Math.round((imp - d) / i.cantidad * 1e6) / 1e6;
+  });
+  return { its, neto: r2(bruto - D), bruto, D };
+}
 const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
 const UNI = { Kilo: 'kg', Litro: 'L', Unidad: 'und' };
 const UNIDADES = { Kilo: ['g', 'kg'], Litro: ['ml', 'l'], Unidad: ['und'] };
@@ -1500,7 +1518,7 @@ async function abrirPago(id, opts = {}) {
   const ped = pd.data;
   const v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en');
   $('p-reg').checked = false;
-  st.cobro = { anulando: null, ped, ventas: v.data || [], manual: man.data || [], doc: 'boleta', tipo: 'adelanto', listos: {}, det: 'resumen', reg: false,
+  st.cobro = { anulando: null, ped, ventas: v.data || [], manual: man.data || [], doc: 'boleta', tipo: 'adelanto', listos: {}, det: 'detalle', reg: false,
     confirmar: !!opts.confirmar && ped.estado === 'cotizado', confirmado: false, post: opts.post || null };
   $('p-aviso-conf').classList.toggle('oculto', !st.cobro.confirmar);
   $('p-cod').textContent = ped.codigo;
@@ -1514,9 +1532,11 @@ async function abrirPago(id, opts = {}) {
     $('m-pago').classList.remove('oculto'); return;
   }
   const k = cuentasCobro();
-  elegirTipo(k.pagado > 0 && !st.cobro.confirmar ? 'saldo' : 'adelanto');
+  // si ya tiene algún pago, solo se cobra el saldo (no adelanto ni pago total)
+  const conPago = k.pagado > 0.009;
+  [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', conPago && b.dataset.t !== 'saldo'));
+  elegirTipo(conPago ? 'saldo' : 'adelanto');
   elegirDoc((ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
-  [...$('p-det').children].forEach(b => b.classList.toggle('activa', b.dataset.x === 'resumen'));
   $('m-pago').classList.remove('oculto');
 }
 function cuentasCobro() {
@@ -1530,7 +1550,8 @@ function cuentasCobro() {
 }
 function pintarCobro() {
   const c = st.cobro, k = cuentasCobro();
-  $('p-resumen').innerHTML = `<span>Productos</span><b>${S(c.ped.total_productos)}</b>${k.del ? `<span>Delivery</span><b>${S(k.del)}</b>` : ''}<span class="tot">Total</span><b class="tot">${S(k.total)}</b><span>Pagado</span><b style="color:var(--ok)">${S(k.pagado)}</b><span>Saldo</span><b class="saldo">${S(k.saldo)}</b>`;
+  const dP = r2(c.ped.descuento_monto);
+  $('p-resumen').innerHTML = `<span>Productos</span><b>${S(r2(Number(c.ped.total_productos || 0) + dP))}</b>${dP > 0 ? `<span>Descuento${txtDescuento(c.ped.descuento_tipo, c.ped.descuento_valor)}</span><b style="color:var(--ok)">− ${S(dP)}</b>` : ''}${k.del ? `<span>Delivery</span><b>${S(k.del)}</b>` : ''}<span class="tot">Total</span><b class="tot">${S(k.total)}</b><span>Pagado</span><b style="color:var(--ok)">${S(k.pagado)}</b><span>Saldo</span><b class="saldo">${S(k.saldo)}</b>`;
   $('p-comps').innerHTML = (c.ventas.length || c.manual.length) ? `<div style="font-weight:700;font-size:13px;margin-top:6px">Comprobantes y pagos</div>` +
     c.ventas.map(v => `<div class="comp"><span class="nm">${CORTO[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8, '0')}</span>
       <span>${COBRO[v.tipo_cobro] ? COBRO[v.tipo_cobro].toLowerCase() : ''} · ${S(v.total)}</span>
@@ -1579,10 +1600,10 @@ const c_reg = () => !!(st.cobro && st.cobro.reg);
 // con "comprobante por el total": montos = pedido completo y el documento debe ser del mismo tipo que el adelanto
 function aplicarReg() {
   const c = st.cobro, k = cuentasCobro(), ants = anticiposDe(c);
-  const prod = r2((c.ped.pedidos_encargo_items || []).reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0));
+  const prod = itemsNetos(c.ped).neto;
   $('p-monto').value = prod.toFixed(2); $('p-deliv').value = k.del ? k.del.toFixed(2) : '';
   if (ants[0] && c.doc !== ants[0].tipo_doc) elegirDoc(ants[0].tipo_doc);
-  c.det = 'detalle'; [...$('p-det').children].forEach(x => x.classList.toggle('activa', x.dataset.x === 'detalle'));
+  c.det = 'detalle';
 }
 // adelantos con boleta/factura emitidos (se pueden regularizar en el comprobante final)
 const anticiposDe = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_cobro === 'adelanto' && v.tipo_doc !== 'nota_venta' && v.estado_sunat !== 'rechazado' && Number(v.total) > 0);
@@ -1601,7 +1622,7 @@ function aplicarCanje() {
   $('p-canje').classList.toggle('oculto', !on && c.tipo !== 'adelanto' && !esUnico());
   ['p-monto', 'p-deliv'].forEach(i => { $(i).readOnly = on; $(i).style.background = on ? '#f3f3f3' : ''; });
   if (on) {
-    const prod = r2((c.ped.pedidos_encargo_items || []).reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0));
+    const prod = itemsNetos(c.ped).neto;
     const del = c.ped.tipo_entrega === 'delivery' ? Number(c.ped.costo_delivery || 0) : 0;
     $('p-monto').value = prod.toFixed(2); $('p-deliv').value = del ? del.toFixed(2) : '';
     $('p-canje').innerHTML = `🧾 <b>${CORTO[c.doc]} por el TOTAL del pedido.</b> Se descuenta lo ya pagado con la nota de venta ${nvs.map(nvTxt).join(', ')} y esa nota de venta queda <b>anulada</b> (la reemplaza este comprobante).`;
@@ -1633,12 +1654,10 @@ $('p-reg').onchange = () => {
   if (st.cobro.reg) aplicarReg(); else elegirTipo(st.cobro.tipo);
   calcCobro();
 };
-$('p-det').onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; st.cobro.det = b.dataset.x; [...$('p-det').children].forEach(x => x.classList.toggle('activa', x === b)); };
 // líneas del comprobante: resumido ("PEDIDO N° X") o con el detalle de productos
 function lineasComprobante(c, x) {
   const p = c.ped, items = [], conc = `PEDIDO N° ${p.codigo}`;
-  const its = (p.pedidos_encargo_items || []).slice().sort((a, b) => a.orden - b.orden);
-  const prodTotal = r2(its.reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0));
+  const { its, neto: prodTotal } = itemsNetos(p);   // con el descuento ya repartido en los precios
   if (c.det === 'detalle' && Math.abs(x.m - prodTotal) < 0.01 && its.length) {
     // pago de todos los productos: una línea por producto
     its.forEach(i => items.push({ producto_id: st.emi.sv900, cantidad: Number(i.cantidad), precio_unit: Number(i.precio_unit),
@@ -1674,10 +1693,28 @@ async function turnoDigital() {
   const { data } = await sb.from('turnos_caja').select('id').eq('caja_id', st.emi.caja.id).eq('estado', 'abierto').order('abierto_en', { ascending: false }).limit(1).maybeSingle();
   return data;
 }
+// candado: mientras se emite, un segundo clic no hace nada (antes podía salir un comprobante duplicado)
 $('p-ok').onclick = async () => {
+  const c = st.cobro;
+  if (!c || c.emitiendo) return;
+  c.emitiendo = true; $('p-ok').disabled = true; $('p-ok').textContent = 'Emitiendo…';
+  try { await emitirCobro(); }
+  finally { c.emitiendo = false; $('p-ok').disabled = false; $('p-ok').textContent = 'Emitir comprobante'; }
+};
+async function emitirCobro() {
   const err = t => { $('p-error').textContent = t; };
   err('');
-  const c = st.cobro, p = c.ped, x = montosCobro();
+  const c = st.cobro, p = c.ped;
+  // se vuelven a leer los pagos del pedido en la base (por si ya se emitió algo desde otra PC o con otro clic)
+  const [fv, fm] = await Promise.all([
+    sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', p.codigo).order('emitida_en'),
+    sb.from('pedidos_encargo_pagos').select('*').eq('pedido_id', p.id).order('creado_en'),
+  ]);
+  if (fv.error || fm.error) return err('No se pudo verificar los pagos del pedido: ' + errTxt(fv.error || fm.error));
+  const antes = c.ventas.length + c.manual.length;
+  c.ventas = fv.data || []; c.manual = fm.data || [];
+  if (c.ventas.length + c.manual.length !== antes) { pintarCobro(); return err('⚠️ Este pedido tiene un pago nuevo que no estaba en pantalla. Revisa el saldo actualizado antes de emitir.'); }
+  const x = montosCobro();
   if (!st.emi || !st.emi.disp) return err('No encuentro el equipo de caja con sus series.');
   if (!st.emi.caja) return err('No encuentro la Caja Digital (caja virtual).');
   if (!st.emi.sv900 || (x.d > 0 && !st.emi.sv901)) return err('Faltan los conceptos SV-900 / SV-901 en productos.');
@@ -1693,7 +1730,7 @@ $('p-ok').onclick = async () => {
   if (doc && !nom) return err('Ingresa el nombre del cliente.');
   if (c.doc === 'boleta' && x.total >= 700 && !doc) return err('Boletas de S/ 700 o más necesitan el DNI del cliente (regla SUNAT).');
   const k = cuentasCobro();
-  if (x.cobrar > k.saldo + 0.01 && !confirm(`El monto (${S(x.cobrar)}) es mayor al saldo pendiente (${S(k.saldo)}). ¿Emitir igual?`)) return;
+  if (x.cobrar > k.saldo + 0.01) return err(k.saldo > 0.009 ? `El monto (${S(x.cobrar)}) es mayor al saldo pendiente (${S(k.saldo)}). Solo se puede cobrar hasta el saldo.` : 'Este pedido ya está pagado: no hay saldo por cobrar.');
   const turno = await turnoDigital();
   if (!turno) return err('La Caja Digital no tiene un turno abierto. Ábrelo en la caja (PC digital) y vuelve a intentar.');
   const canal = (st.emi.canales.find(z => z.nombre === 'Pedidos') || st.emi.canales.find(z => z.nombre === 'WhatsApp') || st.emi.canales[0]);  // canal de venta: Pedidos (el medio de contacto queda en pedidos_encargo.canal)
@@ -1708,7 +1745,6 @@ $('p-ok').onclick = async () => {
       ...(x.nv ? [{ metodo: 'otro', monto: x.nv, referencia: 'Adelanto ' + nvAdelantos(c).map(nvTxt).join(', ') }] : [])].filter(z => z.monto > 0),
   };
   const nvIds = x.nv ? nvAdelantos(c).map(v => v.id) : [];
-  $('p-ok').disabled = true; $('p-ok').textContent = 'Emitiendo…';
   try {
     const { data, error } = await sb.rpc('registrar_venta', { p: payload });
     if (error) throw error;
@@ -1731,8 +1767,7 @@ $('p-ok').onclick = async () => {
     if (doc && doc !== (p.cliente_doc || '')) await sb.from('pedidos_encargo').update({ cliente_doc: doc }).eq('id', p.id);
     await mostrarEmitido(data.venta_id, sunat);
   } catch (e) { err(errTxt(e)); }
-  finally { $('p-ok').disabled = false; $('p-ok').textContent = 'Emitir comprobante'; }
-};
+}
 async function enviarSunat(ventaId) {
   try {
     const llamada = sb.functions.invoke('nubefact', { body: { venta_id: ventaId, accion: 'enviar' } });
@@ -1757,7 +1792,7 @@ async function mostrarEmitido(ventaId, sunat) {
     ${v.estado_sunat === 'rechazado' ? `<div style="color:var(--mal);font-weight:700;margin-bottom:8px">✕ Nubefact lo rechazó${sunat && sunat.error ? ': ' + esc(sunat.error) : ''}. No es válido ante SUNAT hasta corregir y reenviarlo.</div>`
       : sunat && sunat.error ? `<div class="sin-costo" style="margin-bottom:8px">⚠ Aún no llega a SUNAT (${esc(sunat.error)}). Quedó pendiente: puedes reenviarlo con 🔁.</div>` : ''}
     <div class="acc3"><button class="btn-sec" id="l-pdf">📄 Descargar PDF</button><button class="btn-wa" id="l-wa" disabled>⏳ Preparando PDF…</button><button class="btn-sec" id="l-otro">Emitir otro</button></div></div>`;
-  $('l-otro').onclick = () => { $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); elegirTipo('saldo'); };
+  $('l-otro').onclick = () => { $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', b.dataset.t !== 'saldo')); elegirTipo('saldo'); };
   const archivo = await pdfDe(v);
   st.cobro.listos[v.id] = archivo;
   $('l-pdf').onclick = () => bajar(archivo);
@@ -1923,7 +1958,8 @@ async function proformaDe(pid) {
   const pagado = (vp.data || []).reduce((a, x) => a + Number(x.total), 0) + (p.pedidos_encargo_pagos || []).reduce((a, x) => a + Number(x.monto), 0);
   const its = (p.pedidos_encargo_items || []).sort((a, b) => a.orden - b.orden);
   const del = p.tipo_entrega === 'delivery' ? Number(p.costo_delivery || 0) : 0;
-  const total = r2(its.reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0) + del);
+  const dP = Math.min(r2(p.descuento_monto), r2(its.reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0)));
+  const total = r2(its.reduce((a, i) => a + Number(i.precio_unit) * Number(i.cantidad), 0) - dP + del);
   const hoy = new Date(), vence = new Date(hoy.getTime() + PROFORMA_DIAS * 864e5);
   const fF = d => d.toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' });
   const gravada = r2(total / IGV), igv = r2(total - gravada), saldo = Math.max(r2(total - pagado), 0);
@@ -1959,6 +1995,7 @@ async function proformaDe(pid) {
   // detalle
   y = banda(`DETALLE DEL PEDIDO (${its.length} producto${its.length === 1 ? '' : 's'})`, y);
   const filas = its.map((i, k) => [k + 1, i.descripcion, i.personalizacion || '-', Number(i.cantidad), sol(i.precio_unit), sol(Number(i.precio_unit) * Number(i.cantidad))]);
+  if (dP > 0) filas.push(['', 'Descuento' + txtDescuento(p.descuento_tipo, p.descuento_valor), '-', '', '', '- ' + sol(dP)]);
   if (del) filas.push([filas.length + 1, 'Servicio de delivery', '-', 1, sol(del), sol(del)]);
   else if (p.tipo_entrega === 'delivery' && p.delivery_modo === 'al_despachar') filas.push([filas.length + 1, 'Servicio de delivery', 'Se cobra al despachar: costo real de la movilidad + IGV', 1, '-', '-']);
   const estilo = { theme: 'plain', margin: { left: M, right: M }, styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.5, textColor: NE, lineColor: [235, 235, 235], lineWidth: { bottom: 0.2 } },
@@ -2021,7 +2058,7 @@ function nuevoForm(base = {}) {
     id: null, codigo: null, estado: null, canal: 'whatsapp', cliente_nombre: '', cliente_telefono: '', cliente_doc: '',
     fecha_entrega: '', hora_entrega: '', tipo_entrega: 'recojo', direccion: '', distrito: '', referencia: '',
     costo_delivery: '', notas: '', items: [], fotosBorrar: [], ubicacion_lat: null, ubicacion_lng: null, ubicacion_link: '',
-    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'unico', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', ...base,
+    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'unico', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', descuento_tipo: 'monto', descuento_valor: '', ...base,
   };
   pintarForm();
 }
@@ -2031,6 +2068,8 @@ function pintarForm() {
   [...$('seg-entrega').children].forEach(b => b.classList.toggle('activa', b.dataset.v === f.tipo_entrega));
   $('f-delivery').classList.toggle('oculto', f.tipo_entrega !== 'delivery');
   $('ubi-link').value = f.ubicacion_link || ''; $('ubi-buscar').value = '';
+  $('f-desc-val').value = f.descuento_valor === '' || f.descuento_valor == null ? '' : f.descuento_valor;
+  pintarDescTipo();
   pintarUbicacion();
   const ae = $('aviso-ed');
   if (f.id) { ae.classList.remove('oculto'); ae.innerHTML = `✏️ Editando <b>${esc(f.codigo)}</b> (${ESTADOS[f.estado]}) <button class="btn-sec" id="b-salir-ed" style="margin-left:auto">Salir sin guardar</button>`; $('b-salir-ed').onclick = () => { nuevoForm(); }; }
@@ -2062,14 +2101,25 @@ function pintarItems() {
   }).join('') : '<div class="vacio">Aún no hay productos. Usa “+ Agregar producto”.</div>';
   pintarResumen();
 }
+function pintarDescTipo() {
+  const f = st.f; [...$('f-desc-tipo').children].forEach(b => b.classList.toggle('activa', b.dataset.v === f.descuento_tipo));
+  $('f-desc-l').textContent = f.descuento_tipo === 'pct' ? 'Porcentaje %' : 'Monto S/';
+  $('f-desc-val').step = f.descuento_tipo === 'pct' ? '1' : '0.5';
+}
+$('f-desc-tipo').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; st.f.descuento_tipo = b.dataset.v; pintarDescTipo(); pintarResumen(); };
+$('f-desc-val').oninput = () => { ocultarAviso(); st.f.descuento_valor = $('f-desc-val').value === '' ? '' : Number($('f-desc-val').value); pintarResumen(); };
 function pintarResumen() {
   const f = st.f;
-  const tp = f.items.reduce((a, it) => a + it.precio_unit * it.cantidad, 0);
+  const tpB = f.items.reduce((a, it) => a + it.precio_unit * it.cantidad, 0);
+  const desc = f.facturacion === 'mensual' ? 0 : montoDescuento(tpB, f.descuento_tipo, f.descuento_valor), tp = r2(tpB - desc);
+  $('f-desc-w').classList.toggle('oculto', f.facturacion === 'mensual');
+  $('f-desc-info').textContent = desc > 0 ? `Descuento de ${S(desc)} sobre ${S(tpB)} en productos` : '';
   const del = f.tipo_entrega === 'delivery' ? Number(f.costo_delivery || 0) : 0;
   const costo = f.items.reduce((a, it) => a + Number(it.costo_unit || 0) * it.cantidad, 0);
   const fc = tp > 0 && costo > 0 ? costo / (tp / IGV) * 100 : null;
   $('f-resumen').innerHTML = `
-    <span>Productos</span><b>${S(tp)}</b>
+    <span>Productos</span><b>${S(tpB)}</b>
+    ${desc > 0 ? `<span>Descuento${txtDescuento(f.descuento_tipo, f.descuento_valor)}</span><b style="color:var(--ok)">− ${S(desc)}</b>` : ''}
     ${f.tipo_entrega === 'delivery' ? `<span>Delivery</span><b>${f.delivery_modo === 'cliente' ? 'su InDrive' : f.delivery_modo === 'al_despachar' && !del ? 'al despachar' : S(del)}</b>` : ''}
     <span class="tot">Total</span><b class="tot">${S(tp + del)}${f.tipo_entrega === 'delivery' && f.delivery_modo === 'al_despachar' && !del ? ' + delivery' : ''}</b>
     ${fc != null ? `<span>Food cost del pedido</span><b class="fc ${fcClase(fc)}">${fc.toFixed(1)}%</b>` : ''}`;
@@ -2137,6 +2187,12 @@ async function guardarPedido(estado, cobrar) {
     if (f.tipo_entrega === 'delivery' && !f.direccion.trim() && f.ubicacion_lat == null) return $('f-error').textContent = 'Falta la dirección o la ubicación del delivery.';
     if (f.tipo_entrega === 'delivery' && f.ubicacion_lat == null && !confirm('El delivery no tiene ubicación en el mapa (no saldrá en el mapa de clientes). ¿Guardar igual?')) return;
   }
+  const bruto = r2(f.items.reduce((a, it) => a + it.precio_unit * it.cantidad, 0));
+  const dVal = f.facturacion === 'mensual' ? 0 : Number(f.descuento_valor || 0);
+  if (dVal < 0) return $('f-error').textContent = 'El descuento no puede ser negativo.';
+  if (dVal > 0 && f.descuento_tipo === 'pct' && dVal >= 100) return $('f-error').textContent = 'El descuento debe ser menor a 100%.';
+  if (dVal > 0 && f.descuento_tipo !== 'pct' && dVal >= bruto) return $('f-error').textContent = `El descuento debe ser menor al total de productos (${S(bruto)}).`;
+  const dMonto = montoDescuento(bruto, f.descuento_tipo, dVal);
   const btns = [$('b-cotizacion'), $('b-confirmar'), $('b-cobrar-conf')]; btns.forEach(b => b.disabled = true);
   try {
     const payload = {
@@ -2152,6 +2208,9 @@ async function guardarPedido(estado, cobrar) {
     const { data, error } = await sb.rpc('guardar_pedido_encargo', { p: payload });
     if (error) throw error;
     const pid = data.id;
+    // descuento (columnas de pedidos_descuento.sql): el total de productos queda ya rebajado
+    const dsc = await sb.from('pedidos_encargo').update({ descuento_tipo: dMonto > 0 ? (f.descuento_tipo === 'pct' ? 'pct' : 'monto') : null, descuento_valor: dMonto > 0 ? dVal : 0, descuento_monto: dMonto, total_productos: r2(bruto - dMonto) }).eq('id', pid);
+    if (dsc.error) { if (dMonto > 0 || !/descuento/.test(dsc.error.message)) alert('⚠️ El pedido se guardó SIN el descuento' + (/descuento/.test(dsc.error.message) ? ': falta correr pedidos_descuento.sql en Supabase.' : ': ' + errTxt(dsc.error))); }
     // modo de cobro del delivery y facturación (columnas del script 48)
     const ex = await sb.from('pedidos_encargo').update({ delivery_modo: f.tipo_entrega === 'delivery' ? f.delivery_modo : 'fijo', facturacion: f.facturacion }).eq('id', pid);
     if (f.ocasion_fecha || f.ocasion_tipo || f.ocasion_para) {
@@ -2197,7 +2256,8 @@ async function guardarPedido(estado, cobrar) {
 }
 // Solo símbolos básicos (⏰ ✅ ✨ •): WhatsApp de escritorio daña los emojis "nuevos" que llegan por link.
 function textoWhatsApp(f, adelanto) {
-  const tp = f.items.reduce((a, it) => a + it.precio_unit * it.cantidad, 0);
+  const tpB = f.items.reduce((a, it) => a + it.precio_unit * it.cantidad, 0);
+  const desc = f.facturacion === 'mensual' ? 0 : montoDescuento(tpB, f.descuento_tipo, f.descuento_valor), tp = r2(tpB - desc);
   const del = f.tipo_entrega === 'delivery' ? Number(f.costo_delivery || 0) : 0;
   const l = [
     `*Kadima · ${f.estado === 'cotizado' ? 'Cotización' : 'Pedido'} ${f.codigo}*`,
@@ -2205,6 +2265,7 @@ function textoWhatsApp(f, adelanto) {
     f.fecha_entrega ? `⏰ *Entrega:* ${fechaCorta(f.fecha_entrega)}${f.hora_entrega ? ' · ' + hora12(f.hora_entrega) : ''} · ${f.tipo_entrega === 'delivery' ? 'Delivery' : 'Recojo en tienda'}` : '',
     f.tipo_entrega === 'delivery' && f.delivery_modo === 'cliente' ? '*Delivery:* lo coordinas tú (tu propio InDrive)'
       : f.tipo_entrega === 'delivery' && f.delivery_modo === 'al_despachar' && !del ? '*Delivery:* se cobra al despachar (costo real del InDrive)' : del ? `*Delivery:* S/ ${del.toFixed(2)}` : '',
+    desc > 0 ? `*Descuento${txtDescuento(f.descuento_tipo, f.descuento_valor)}:* - S/ ${desc.toFixed(2)}` : '',
     f.tipo_entrega === 'delivery' && f.ubicacion_lat != null ? `*Ubicación:* https://www.google.com/maps?q=${f.ubicacion_lat},${f.ubicacion_lng}` : '',
     `*Total: S/ ${(tp + del).toFixed(2)}*${f.tipo_entrega === 'delivery' && f.delivery_modo === 'al_despachar' && !del ? ' + delivery' : ''}`,
     adelanto > 0 ? `Pagado: S/ ${adelanto.toFixed(2)} · Saldo: S/ ${Math.max(tp + del - adelanto, 0).toFixed(2)}` : '',
@@ -2264,6 +2325,7 @@ async function editarPedido(id) {
     ubicacion_lat: d.ubicacion_lat == null ? null : Number(d.ubicacion_lat), ubicacion_lng: d.ubicacion_lng == null ? null : Number(d.ubicacion_lng), ubicacion_link: d.ubicacion_link || '',
     delivery_modo: d.delivery_modo || 'fijo', facturacion: d.facturacion || 'normal', comprobante_modo: d.comprobante_modo || 'separados', delivery_costo_real: d.delivery_costo_real ?? null,
     ocasion_tipo: d.ocasion_tipo || '', ocasion_para: d.ocasion_para || '', ocasion_fecha: d.ocasion_fecha || '',
+    descuento_tipo: d.descuento_tipo || 'monto', descuento_valor: Number(d.descuento_valor) > 0 ? Number(d.descuento_valor) : '',
     items: itemsDesde(d, false),
   });
 }
