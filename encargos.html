@@ -536,7 +536,8 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
         <p class="ayuda" style="margin:0 0 10px">Una factura con <b>las tortas pedidas para el mes</b> + <b>los deliveries despachados el mes anterior</b> (costo real del InDrive + IGV). Los pedidos se registran en Nuevo pedido con Facturación = <i>Factura mensual al crédito</i>.</p>
         <div class="fila" style="align-items:end">
           <div style="flex:2"><label>Cliente</label><select id="fm-cli"></select></div>
-          <div style="max-width:190px"><label>Mes de las tortas</label><input id="fm-mes" type="month"></div>
+          <div style="max-width:340px"><label>Tipo de factura</label><div class="seg" id="fm-tipo"><button type="button" data-v="mensual" class="activa">📅 Mensual</button><button type="button" data-v="adicional">➕ Pedido adicional</button></div></div>
+          <div style="max-width:190px"><label id="fm-mes-l">Mes de las tortas</label><input id="fm-mes" type="month"></div>
           <div style="flex:0 0 auto"><button class="btn-sec" id="fm-cargar">Cargar</button></div>
         </div>
         <div id="fm-cuerpo"></div>
@@ -2714,7 +2715,9 @@ $('z-tabla').addEventListener('click', async e => {
 // =====================================================================
 // FACTURA MENSUAL AL CRÉDITO (ej. Colegio Bertold Brecht)
 // =====================================================================
-const st_fm = { tortas: [], delivs: [] };
+const st_fm = { tortas: [], delivs: [], tipo: 'mensual' };
+// 'adicional' = factura aparte solo con los pedidos que elijas (sin deliveries); los deliveries quedan pendientes para la factura mensual
+const fmAdic = () => st_fm.tipo === 'adicional';
 const mesStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 function rangoMes(m) { const [y, mo] = m.split('-').map(Number); const ini = new Date(y, mo - 1, 1), fin = new Date(y, mo, 0); return [fstr(ini), fstr(fin)]; }
 function mesAnterior(m) { const [y, mo] = m.split('-').map(Number); return mesStr(new Date(y, mo - 2, 1)); }
@@ -2792,7 +2795,7 @@ async function proformaFM() {
   y = Math.max(y1, y2) + 2;
   y1 = campo('Dirección fiscal', c.direccion, cx, y, cw); y2 = campo('Teléfono', c.telefono, cx2, y, cw);
   y = Math.max(y1, y2) + 2;
-  y1 = campo('Periodo', `Tortas de ${nombreMes(mes)}${delivs.length ? ` · deliveries de ${nombreMes(mesAnterior(mes))}` : ''}`, cx, y, cw);
+  y1 = campo('Periodo', fmAdic() ? `Pedido adicional · ${nombreMes(mes)}` : `Tortas de ${nombreMes(mes)}${delivs.length ? ` · deliveries de ${nombreMes(mesAnterior(mes))}` : ''}`, cx, y, cw);
   y2 = campo('Condición', `Factura al crédito · ${c.dias_credito || 35} días`, cx2, y, cw);
   y = Math.max(y1, y2) + 4;
   // productos
@@ -2851,14 +2854,16 @@ async function cargarFM() {
   if (!ruc || !mes) return;
   const [a, b] = rangoMes(mes), [pa, pb] = rangoMes(mesAnterior(mes));
   const sel = 'id,codigo,estado,fecha_entrega,hora_entrega,tipo_entrega,delivery_modo,costo_delivery,delivery_costo_real,factura_doc,delivery_factura_doc,factura_venta_id,delivery_factura_venta_id,pedidos_encargo_items(orden,descripcion,personalizacion,cantidad,precio_unit)';
+  // deliveries pendientes: los del mes anterior y también los que quedaron sin facturar de meses previos (hasta 6 meses), para que no se pierdan
+  const [d0] = rangoMes(mesStr(new Date(Number(pa.slice(0, 4)), Number(pa.slice(5, 7)) - 6, 1)));
   const [t, d] = await Promise.all([
     sb.from('pedidos_encargo').select(sel).eq('facturacion', 'mensual').eq('cliente_doc', ruc).gte('fecha_entrega', a).lte('fecha_entrega', b).not('estado', 'in', '(cotizado,anulado)').is('factura_venta_id', null).order('fecha_entrega'),
-    sb.from('pedidos_encargo').select(sel).eq('facturacion', 'mensual').eq('cliente_doc', ruc).eq('tipo_entrega', 'delivery').neq('delivery_modo', 'cliente').gte('fecha_entrega', pa).lte('fecha_entrega', pb).neq('estado', 'anulado').is('delivery_factura_venta_id', null).order('fecha_entrega'),
+    fmAdic() ? Promise.resolve({ data: [], error: null }) : sb.from('pedidos_encargo').select(sel).eq('facturacion', 'mensual').eq('cliente_doc', ruc).eq('tipo_entrega', 'delivery').neq('delivery_modo', 'cliente').gte('fecha_entrega', d0).lte('fecha_entrega', pb).neq('estado', 'anulado').is('delivery_factura_venta_id', null).order('fecha_entrega'),
   ]);
   if (t.error || d.error) return $('fm-error').textContent = errTxt(t.error || d.error);
-  st_fm.tortas = (t.data || []).map(p => ({ ...p, sel: true, importe: r2((p.pedidos_encargo_items || []).reduce((s, i) => s + Number(i.precio_unit) * Number(i.cantidad), 0)) }));
+  st_fm.tortas = (t.data || []).map(p => ({ ...p, sel: !fmAdic(), importe: r2((p.pedidos_encargo_items || []).reduce((s, i) => s + Number(i.precio_unit) * Number(i.cantidad), 0)) }));
   st_fm.delivs = (d.data || []).map(p => ({ ...p, cobro: p.costo_delivery != null ? Number(p.costo_delivery) : null }))
-    .map(p => ({ ...p, sel: p.cobro != null && p.estado === 'entregado' }));
+    .map(p => ({ ...p, antiguo: p.fecha_entrega < pa, sel: p.cobro != null && p.estado === 'entregado' }));
   pintarFM();
 }
 function totalesFM() {
@@ -2873,14 +2878,15 @@ function pintarFM() {
   const filaT = (p, i) => `<tr><td><input type="checkbox" data-fmt="${i}" ${p.sel ? 'checked' : ''} style="width:auto"></td><td>${esc(p.codigo)}</td><td>${fechaCorta(p.fecha_entrega)}</td>
       <td>${(p.pedidos_encargo_items || []).sort((a, b) => a.orden - b.orden).map(it => `${Number(it.cantidad)} × ${esc(it.descripcion)}`).join('<br>')}</td><td class="n">${S(p.importe)}</td></tr>`;
   const filaD = (p, i) => `<tr><td><input type="checkbox" data-fmd="${i}" ${p.sel ? 'checked' : ''} ${p.cobro == null ? 'disabled' : ''} style="width:auto"></td><td>${esc(p.codigo)}</td><td>${fechaCorta(p.fecha_entrega)}</td>
-      <td>${p.delivery_costo_real != null ? `InDrive ${S(p.delivery_costo_real)}` : '<span style="color:var(--mal)">falta registrar el InDrive real (en la Central)</span>'}${p.estado !== 'entregado' ? ' · <small>aún no entregado</small>' : ''}</td><td class="n">${p.cobro != null ? S(p.cobro) : '—'}</td></tr>`;
+      <td>${p.delivery_costo_real != null ? `InDrive ${S(p.delivery_costo_real)}` : '<span style="color:var(--mal)">falta registrar el InDrive real (en la Central)</span>'}${p.estado !== 'entregado' ? ' · <small>aún no entregado</small>' : ''}${p.antiguo ? ' · <small style="color:var(--mal)">pendiente de un mes anterior</small>' : ''}</td><td class="n">${p.cobro != null ? S(p.cobro) : '—'}</td></tr>`;
   $('fm-cuerpo').innerHTML = `
-    <h4 style="margin:10px 0 4px">🎂 Tortas para ${nombreMes(mes)} (${st_fm.tortas.length})</h4>
+    ${fmAdic() ? '<div class="ayuda" style="margin:8px 0 0">➕ <b>Pedido adicional</b>: marca solo los pedidos que quieres facturar aparte. Los deliveries no entran: quedan pendientes para la factura mensual.</div>' : ''}
+    <h4 style="margin:10px 0 4px">${fmAdic() ? '📦 Pedidos con entrega en' : '🎂 Tortas para'} ${nombreMes(mes)} (${st_fm.tortas.length})</h4>
     <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Productos</th><th class="n">Importe</th></tr></thead><tbody>${st_fm.tortas.map(filaT).join('') || '<tr><td colspan="5" class="vacio">No hay pedidos pendientes de facturar con entrega en ese mes.</td></tr>'}</tbody></table>
-    <h4 style="margin:14px 0 4px">🛵 Deliveries de ${nombreMes(mesAnterior(mes))} (${st_fm.delivs.length})</h4>
-    <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Costo</th><th class="n">Se cobra (+IGV)</th></tr></thead><tbody>${st_fm.delivs.map(filaD).join('') || '<tr><td colspan="5" class="vacio">No hay deliveries pendientes de ese mes.</td></tr>'}</tbody></table>
+    ${fmAdic() ? '' : `<h4 style="margin:14px 0 4px">🛵 Deliveries de ${nombreMes(mesAnterior(mes))} (${st_fm.delivs.length})</h4>
+    <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Costo</th><th class="n">Se cobra (+IGV)</th></tr></thead><tbody>${st_fm.delivs.map(filaD).join('') || '<tr><td colspan="5" class="vacio">No hay deliveries pendientes de ese mes.</td></tr>'}</tbody></table>`}
     <div class="resumen" style="margin-top:10px;max-width:420px;margin-left:auto">
-      <span>Tortas</span><b>${S(k.tt)}</b><span>Deliveries</span><b>${S(k.td)}</b><span class="tot">Total factura</span><b class="tot">${S(k.total)}</b>
+      <span>${fmAdic() ? 'Pedidos' : 'Tortas'}</span><b>${S(k.tt)}</b>${fmAdic() ? '' : `<span>Deliveries</span><b>${S(k.td)}</b>`}<span class="tot">Total factura</span><b class="tot">${S(k.total)}</b>
       ${k.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(k.ret)}</b><span>Neto por cobrar</span><b>${S(k.neto)}</b>` : ''}
       <span>Crédito</span><b>${k.c.dias_credito || 35} días · vence ${fechaCorta(k.vence)}</b>
     </div>
@@ -2898,7 +2904,7 @@ function pintarFM() {
     const b = e.currentTarget; b.disabled = true;
     try {
       const file = await proformaFM(), k2 = totalesFM(), mes2 = $('fm-mes').value;
-      await compartir(file, `*Kadima · Proforma ${nombreMes(mes2)}*\n${k2.c.razon_social || k2.c.nombre_corto || ''}\nTortas: S/ ${k2.tt.toFixed(2)}${k2.td ? `\nDeliveries: S/ ${k2.td.toFixed(2)}` : ''}\n*Total: S/ ${k2.total.toFixed(2)}*\nPor favor revísala y nos confirmas para emitir la factura. ¡Gracias!`, k2.c.telefono);
+      await compartir(file, `*Kadima · Proforma ${nombreMes(mes2)}*\n${k2.c.razon_social || k2.c.nombre_corto || ''}\n${fmAdic() ? 'Pedido adicional' : 'Tortas'}: S/ ${k2.tt.toFixed(2)}${k2.td ? `\nDeliveries: S/ ${k2.td.toFixed(2)}` : ''}\n*Total: S/ ${k2.total.toFixed(2)}*\nPor favor revísala y nos confirmas para emitir la factura. ¡Gracias!`, k2.c.telefono);
     } catch (er) { alert(errTxt(er)); }
     b.disabled = false;
   };
@@ -2909,6 +2915,8 @@ $('fm-cuerpo').addEventListener('change', e => {
   if (d) st_fm.delivs[Number(d.dataset.fmd)].sel = d.checked;
   if (t || d) pintarFM();
 });
+$('fm-tipo').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; st_fm.tipo = b.dataset.v; [...$('fm-tipo').children].forEach(x => x.classList.toggle('activa', x === b));
+  $('fm-mes-l').textContent = fmAdic() ? 'Mes de entrega' : 'Mes de las tortas'; $('fm-listo').innerHTML = ''; cargarFM(); };
 $('fm-cargar').onclick = cargarFM; $('fm-cli').onchange = cargarFM; $('fm-mes').onchange = cargarFM;
 async function emitirFM() {
   const err = t => { $('fm-error').textContent = t; };
@@ -2947,7 +2955,7 @@ async function emitirFM() {
       <div class="acc3"><button class="btn-sec" id="fm-pdf">📄 Descargar PDF</button><button class="btn-wa" id="fm-wa">💬 Enviar por WhatsApp</button><button class="btn-sec" id="fm-otra">Facturar otro mes</button></div>
       <div class="ayuda" style="margin-top:6px">El cobro se registra en Comprobantes → Cuentas por cobrar cuando el cliente pague.</div></div>`;
     $('fm-pdf').onclick = async () => bajar(await pdfDe(v));
-    $('fm-wa').onclick = async () => compartir(await pdfDe(v), `*Kadima · Factura ${doc}*\nTortas de ${nombreMes(mes)}${delivs.length ? ` + deliveries de ${nombreMes(mesAnterior(mes))}` : ''}\n*Total: S/ ${Number(v.total).toFixed(2)}* · crédito ${k.c.dias_credito} días (vence ${fechaCorta(k.vence)})`, k.c.telefono, v.pdf_url);
+    $('fm-wa').onclick = async () => compartir(await pdfDe(v), `*Kadima · Factura ${doc}*\n${fmAdic() ? 'Pedido adicional ·' : 'Tortas de'} ${nombreMes(mes)}${delivs.length ? ` + deliveries de ${nombreMes(mesAnterior(mes))}` : ''}\n*Total: S/ ${Number(v.total).toFixed(2)}* · crédito ${k.c.dias_credito} días (vence ${fechaCorta(k.vence)})`, k.c.telefono, v.pdf_url);
     $('fm-otra').onclick = () => { $('fm-listo').innerHTML = ''; cargarFM(); };
     cargarHistFM();
   } catch (e) { err(errTxt(e)); b.disabled = false; b.textContent = `🧾 Emitir factura al crédito por ${S(k.total)}`; }
