@@ -1539,12 +1539,23 @@ async function abrirPago(id, opts = {}) {
     $('m-pago').classList.remove('oculto'); return;
   }
   const k = cuentasCobro();
+  if (verSoloComprobantes()) { $('m-pago').classList.remove('oculto'); return; }
   // si ya tiene algún pago, solo se cobra el saldo (no adelanto ni pago total)
   const conPago = k.pagado > 0.009;
   [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', conPago && b.dataset.t !== 'saldo'));
   elegirTipo(conPago ? 'saldo' : 'adelanto');
   elegirDoc((ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
   $('m-pago').classList.remove('oculto');
+}
+// pedido ya pagado completo: solo se ven sus comprobantes (sin el formulario para emitir otro)
+function verSoloComprobantes() {
+  const c = st.cobro, k = cuentasCobro();
+  const pagado = !c.confirmar && k.total > 0 && k.saldo <= 0.009;
+  if (pagado) {
+    $('p-form').classList.add('oculto'); $('p-listo').classList.remove('oculto');
+    $('p-listo').innerHTML = '<div class="listo-box" style="margin-top:10px">✅ Pedido pagado completo: no hay saldo por cobrar.<div class="ayuda" style="margin-top:6px">Aquí puedes ver, descargar, enviar o anular sus comprobantes.</div></div>';
+  }
+  return pagado;
 }
 function cuentasCobro() {
   const c = st.cobro, p = c.ped;
@@ -1813,7 +1824,8 @@ async function mostrarEmitido(ventaId, sunat) {
     ${v.estado_sunat === 'rechazado' ? `<div style="color:var(--mal);font-weight:700;margin-bottom:8px">✕ Nubefact lo rechazó${sunat && sunat.error ? ': ' + esc(sunat.error) : ''}. No es válido ante SUNAT hasta corregir y reenviarlo.</div>`
       : sunat && sunat.error ? `<div class="sin-costo" style="margin-bottom:8px">⚠ Aún no llega a SUNAT (${esc(sunat.error)}). Quedó pendiente: puedes reenviarlo con 🔁.</div>` : ''}
     <div class="acc3"><button class="btn-sec" id="l-pdf">📄 Descargar PDF</button><button class="btn-wa" id="l-wa" disabled>⏳ Preparando PDF…</button><button class="btn-sec" id="l-otro">Emitir otro</button></div></div>`;
-  $('l-otro').onclick = () => { $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', b.dataset.t !== 'saldo')); elegirTipo('saldo'); };
+  if (cuentasCobro().saldo <= 0.009) $('l-otro').remove();
+  else $('l-otro').onclick = () => { $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', b.dataset.t !== 'saldo')); elegirTipo('saldo'); };
   const archivo = await pdfDe(v);
   st.cobro.listos[v.id] = archivo;
   $('l-pdf').onclick = () => bajar(archivo);
@@ -1857,7 +1869,13 @@ $('p-comps').addEventListener('click', async e => {
   }
   const v2 = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', st.cobro.ped.codigo).order('emitida_en');
   st.cobro.ventas = v2.data || st.cobro.ventas; st.cobro.anulando = null; delete st.cobro.listos[id];
-  pintarCobro(); if (!st.cobro.soloVer) elegirTipo(st.cobro.tipo);
+  pintarCobro();
+  if (!st.cobro.soloVer && !verSoloComprobantes()) {
+    $('p-form').classList.remove('oculto'); $('p-listo').classList.add('oculto');
+    const conPago = cuentasCobro().pagado > 0.009;
+    [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', conPago && b.dataset.t !== 'saldo'));
+    elegirTipo(conPago ? 'saldo' : 'adelanto');
+  }
   alert(aviso + '\n\nEl saldo del pedido ya se recalculó. Si corresponde, emite el comprobante correcto.');
 }, true);
 $('p-comps').addEventListener('click', async e => {
