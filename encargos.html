@@ -2718,6 +2718,12 @@ $('z-tabla').addEventListener('click', async e => {
 const st_fm = { tortas: [], delivs: [], tipo: 'mensual' };
 // 'adicional' = factura aparte solo con los pedidos que elijas (sin deliveries); los deliveries quedan pendientes para la factura mensual
 const fmAdic = () => st_fm.tipo === 'adicional';
+// pedido adicional con delivery a precio fijo (incluido en el pedido): va en la MISMA factura, no se difiere al mes siguiente
+const delivIncluido = p => p.tipo_entrega === 'delivery' && p.delivery_modo === 'fijo' && Number(p.costo_delivery) > 0 && !p.delivery_factura_venta_id;
+function syncDelivAdic() {
+  if (!fmAdic()) return;
+  st_fm.delivs = st_fm.tortas.filter(p => p.sel && delivIncluido(p)).map(p => ({ ...p, cobro: Number(p.costo_delivery), sel: true, incluido: true }));
+}
 const mesStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 function rangoMes(m) { const [y, mo] = m.split('-').map(Number); const ini = new Date(y, mo - 1, 1), fin = new Date(y, mo, 0); return [fstr(ini), fstr(fin)]; }
 function mesAnterior(m) { const [y, mo] = m.split('-').map(Number); return mesStr(new Date(y, mo - 2, 1)); }
@@ -2815,7 +2821,7 @@ async function proformaFM() {
   // deliveries
   if (delivs.length) {
     if (y > 260) { doc.addPage(); y = 15; }
-    y = banda(`DELIVERY MES ANTERIOR (${delivs.length})`, y);
+    y = banda(`${fmAdic() ? 'DELIVERY DEL PEDIDO' : 'DELIVERY MES ANTERIOR'} (${delivs.length})`, y);
     doc.autoTable({ ...estilo, ...alinear({ 0: 'center', 3: 'right' }), startY: y, head: [['#', 'Delivery', 'Fecha entrega', 'Monto']], body: delivs.map((p, j) => [j + 1, `Delivery ${p.codigo}`, fEnt(p.fecha_entrega), sol(p.cobro)]),
       foot: [[{ content: 'Subtotal delivery', colSpan: 3, styles: { halign: 'right' } }, { content: sol(k.td), styles: { halign: 'right' } }]],
       columnStyles: { 0: { cellWidth: 7, halign: 'center' }, 2: { cellWidth: 35 }, 3: { cellWidth: 26, halign: 'right' } } });
@@ -2864,6 +2870,7 @@ async function cargarFM() {
   st_fm.tortas = (t.data || []).map(p => ({ ...p, sel: !fmAdic(), importe: r2((p.pedidos_encargo_items || []).reduce((s, i) => s + Number(i.precio_unit) * Number(i.cantidad), 0)) }));
   st_fm.delivs = (d.data || []).map(p => ({ ...p, cobro: p.costo_delivery != null ? Number(p.costo_delivery) : null }))
     .map(p => ({ ...p, antiguo: p.fecha_entrega < pa, sel: p.cobro != null && p.estado === 'entregado' }));
+  syncDelivAdic();
   pintarFM();
 }
 function totalesFM() {
@@ -2877,16 +2884,17 @@ function pintarFM() {
   const mes = $('fm-mes').value, k = totalesFM();
   const filaT = (p, i) => `<tr><td><input type="checkbox" data-fmt="${i}" ${p.sel ? 'checked' : ''} style="width:auto"></td><td>${esc(p.codigo)}</td><td>${fechaCorta(p.fecha_entrega)}</td>
       <td>${(p.pedidos_encargo_items || []).sort((a, b) => a.orden - b.orden).map(it => `${Number(it.cantidad)} × ${esc(it.descripcion)}`).join('<br>')}</td><td class="n">${S(p.importe)}</td></tr>`;
-  const filaD = (p, i) => `<tr><td><input type="checkbox" data-fmd="${i}" ${p.sel ? 'checked' : ''} ${p.cobro == null ? 'disabled' : ''} style="width:auto"></td><td>${esc(p.codigo)}</td><td>${fechaCorta(p.fecha_entrega)}</td>
-      <td>${p.delivery_costo_real != null ? `InDrive ${S(p.delivery_costo_real)}` : '<span style="color:var(--mal)">falta registrar el InDrive real (en la Central)</span>'}${p.estado !== 'entregado' ? ' · <small>aún no entregado</small>' : ''}${p.antiguo ? ' · <small style="color:var(--mal)">pendiente de un mes anterior</small>' : ''}</td><td class="n">${p.cobro != null ? S(p.cobro) : '—'}</td></tr>`;
+  const filaD = (p, i) => `<tr><td><input type="checkbox" data-fmd="${i}" ${p.sel ? 'checked' : ''} ${p.cobro == null || p.incluido ? 'disabled' : ''} style="width:auto"></td><td>${esc(p.codigo)}</td><td>${fechaCorta(p.fecha_entrega)}</td>
+      <td>${p.incluido ? 'Delivery incluido en el pedido (precio fijo)' : p.delivery_costo_real != null ? `InDrive ${S(p.delivery_costo_real)}` : '<span style="color:var(--mal)">falta registrar el InDrive real (en la Central)</span>'}${p.estado !== 'entregado' ? ' · <small>aún no entregado</small>' : ''}${p.antiguo ? ' · <small style="color:var(--mal)">pendiente de un mes anterior</small>' : ''}</td><td class="n">${p.cobro != null ? S(p.cobro) : '—'}</td></tr>`;
   $('fm-cuerpo').innerHTML = `
-    ${fmAdic() ? '<div class="ayuda" style="margin:8px 0 0">➕ <b>Pedido adicional</b>: marca solo los pedidos que quieres facturar aparte. Los deliveries no entran: quedan pendientes para la factura mensual.</div>' : ''}
+    ${fmAdic() ? '<div class="ayuda" style="margin:8px 0 0">➕ <b>Pedido adicional</b>: marca solo los pedidos que quieres facturar aparte. Si el pedido tiene delivery a <b>precio fijo</b> (Cobro del delivery = Según tarifa), va en esta misma factura. Los deliveries diferidos de las tortas no entran: siguen pendientes para la factura mensual.</div>' : ''}
     <h4 style="margin:10px 0 4px">${fmAdic() ? '📦 Pedidos con entrega en' : '🎂 Tortas para'} ${nombreMes(mes)} (${st_fm.tortas.length})</h4>
     <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Productos</th><th class="n">Importe</th></tr></thead><tbody>${st_fm.tortas.map(filaT).join('') || '<tr><td colspan="5" class="vacio">No hay pedidos pendientes de facturar con entrega en ese mes.</td></tr>'}</tbody></table>
-    ${fmAdic() ? '' : `<h4 style="margin:14px 0 4px">🛵 Deliveries de ${nombreMes(mesAnterior(mes))} (${st_fm.delivs.length})</h4>
+    ${fmAdic() ? (st_fm.delivs.length ? `<h4 style="margin:14px 0 4px">🛵 Delivery incluido de los pedidos marcados (${st_fm.delivs.length})</h4>
+    <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Costo</th><th class="n">Se cobra</th></tr></thead><tbody>${st_fm.delivs.map(filaD).join('')}</tbody></table>` : '') : `<h4 style="margin:14px 0 4px">🛵 Deliveries de ${nombreMes(mesAnterior(mes))} (${st_fm.delivs.length})</h4>
     <table class="t"><thead><tr><th></th><th>Pedido</th><th>Entrega</th><th>Costo</th><th class="n">Se cobra (+IGV)</th></tr></thead><tbody>${st_fm.delivs.map(filaD).join('') || '<tr><td colspan="5" class="vacio">No hay deliveries pendientes de ese mes.</td></tr>'}</tbody></table>`}
     <div class="resumen" style="margin-top:10px;max-width:420px;margin-left:auto">
-      <span>${fmAdic() ? 'Pedidos' : 'Tortas'}</span><b>${S(k.tt)}</b>${fmAdic() ? '' : `<span>Deliveries</span><b>${S(k.td)}</b>`}<span class="tot">Total factura</span><b class="tot">${S(k.total)}</b>
+      <span>${fmAdic() ? 'Pedidos' : 'Tortas'}</span><b>${S(k.tt)}</b>${fmAdic() && !k.td ? '' : `<span>${fmAdic() ? 'Delivery' : 'Deliveries'}</span><b>${S(k.td)}</b>`}<span class="tot">Total factura</span><b class="tot">${S(k.total)}</b>
       ${k.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(k.ret)}</b><span>Neto por cobrar</span><b>${S(k.neto)}</b>` : ''}
       <span>Crédito</span><b>${k.c.dias_credito || 35} días · vence ${fechaCorta(k.vence)}</b>
     </div>
@@ -2911,7 +2919,7 @@ function pintarFM() {
 }
 $('fm-cuerpo').addEventListener('change', e => {
   const t = e.target.closest('[data-fmt]'), d = e.target.closest('[data-fmd]');
-  if (t) st_fm.tortas[Number(t.dataset.fmt)].sel = t.checked;
+  if (t) { st_fm.tortas[Number(t.dataset.fmt)].sel = t.checked; syncDelivAdic(); }
   if (d) st_fm.delivs[Number(d.dataset.fmd)].sel = d.checked;
   if (t || d) pintarFM();
 });
