@@ -234,9 +234,9 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
 @media print{
   /* papel de 80 mm: se imprime SOLO el ticket (el resto de la pantalla no ocupa espacio, así no sale largo ni de costado) */
   @page{size:80mm auto;margin:0}
-  html,body{width:80mm!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff!important;height:auto!important;overflow:visible!important}
+  html,body{width:72mm!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff!important;height:auto!important;overflow:visible!important}
   body>*:not(#ticket){display:none!important}
-  #ticket{display:block!important;width:80mm;padding:2mm 3mm 3mm;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.25;color:#000;background:#fff;font-weight:600}
+  #ticket{display:block!important;width:72mm;padding:2mm 1mm 3mm;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.25;color:#000;background:#fff;font-weight:600}
   #ticket .c{text-align:center}
   #ticket hr{border:none;border-top:1.5px dashed #000;margin:5px 0}
   #ticket table{width:100%;border-collapse:collapse;font-size:13px}
@@ -1687,22 +1687,22 @@ function qrSvg(texto) {
 }
 function armarTicket(v) {
   const nombreDoc = { boleta:'BOLETA DE VENTA ELECTRÓNICA', factura:'FACTURA ELECTRÓNICA', nota_venta:'NOTA DE VENTA' }[v.doc];
-  const filas = v.carrito.map(l => `<tr><td>${fmtCant(l)} x ${l.nombre}</td><td class="r">${(l.cantidad * l.precio_unit).toFixed(2)}</td></tr>`).join('');
-  const pagos = v.pagos.map(p => `<tr><td>${NOMBRES_METODO[p.metodo]}</td><td class="r">${p.recibido.toFixed(2)}</td></tr>`).join('');
+  const filas = v.carrito.map(l => `<tr><td>${fmtCant(l)} x ${l.nombre}</td><td class="r">${S((l.cantidad * l.precio_unit))}</td></tr>`).join('');
+  const pagos = v.pagos.map(p => `<tr><td>${NOMBRES_METODO[p.metodo]}</td><td class="r">${S(p.recibido)}</td></tr>`).join('');
   const vuelto = vueltoDe(v.pagos);
   $('ticket').innerHTML = `
     <div class="c"><b>${EMPRESA.nombre}</b><br>${EMPRESA.razon}<br>RUC ${EMPRESA.ruc}<br>${EMPRESA.dir}</div><hr>
     <div class="c"><b>${nombreDoc}</b><br>${v.provisional ? 'N° PENDIENTE (venta sin internet)' : `${v.serie}-${String(v.numero).padStart(8,'0')}`}</div>
     <div>Fecha: ${v.fecha.toLocaleString('es-PE')}<br>Cajero: ${v.cajero}${v.cliente.num_doc ? `<br>Cliente: ${v.cliente.nombre}<br>${v.cliente.num_doc.length === 11 ? 'RUC' : 'DNI'}: ${v.cliente.num_doc}` : ''}</div><hr>
     <table>${filas}</table><hr>
-    ${v.descuento && v.descuento.monto > 0 ? `<div>Incluye descuento: -${v.descuento.monto.toFixed(2)} (${esc(v.descuento.motivo)})</div><hr>` : ''}
+    ${v.descuento && v.descuento.monto > 0 ? `<div>Incluye descuento: - ${S(v.descuento.monto)} (${esc(v.descuento.motivo)})</div><hr>` : ''}
     <table>
-      ${v.doc !== 'nota_venta' ? `<tr><td>Op. gravada</td><td class="r">${Number(v.op_gravada).toFixed(2)}</td></tr><tr><td>IGV 18%</td><td class="r">${Number(v.igv).toFixed(2)}</td></tr>` : ''}
-      <tr><td><b>TOTAL S/</b></td><td class="r"><b>${Number(v.total).toFixed(2)}</b></td></tr>
+      ${v.doc !== 'nota_venta' ? `<tr><td>Op. gravada</td><td class="r">${S(Number(v.op_gravada))}</td></tr><tr><td>IGV 18%</td><td class="r">${S(Number(v.igv))}</td></tr>` : ''}
+      <tr><td><b>TOTAL</b></td><td class="r"><b>${S(Number(v.total))}</b></td></tr>
     </table><hr>
-    ${v.retencion > 0 ? `<table><tr><td>Retención 3%</td><td class="r">-${v.retencion.toFixed(2)}</td></tr><tr><td><b>Neto a pagar</b></td><td class="r"><b>${(v.total - v.retencion).toFixed(2)}</b></td></tr></table><hr>` : ''}
-    ${v.cuotas ? `<div><b>Forma de pago: CRÉDITO</b></div><table>${v.cuotas.map((c, i) => `<tr><td>Cuota ${i + 1} · vence ${c.fecha_pago.split('-').reverse().join('/')}</td><td class="r">${c.importe.toFixed(2)}</td></tr>`).join('')}</table><hr>`
-      : `<table>${pagos}${vuelto > 0 ? `<tr><td>Vuelto</td><td class="r">${vuelto.toFixed(2)}</td></tr>` : ''}</table><hr>`}
+    ${v.retencion > 0 ? `<table><tr><td>Retención 3%</td><td class="r">- ${S(v.retencion)}</td></tr><tr><td><b>Neto a pagar</b></td><td class="r"><b>${S((v.total - v.retencion))}</b></td></tr></table><hr>` : ''}
+    ${v.cuotas ? `<div><b>Forma de pago: CRÉDITO</b></div><table>${v.cuotas.map((c, i) => `<tr><td>Cuota ${i + 1} · vence ${c.fecha_pago.split('-').reverse().join('/')}</td><td class="r">${S(c.importe)}</td></tr>`).join('')}</table><hr>`
+      : `<table>${pagos}${vuelto > 0 ? `<tr><td>Vuelto</td><td class="r">${S(vuelto)}</td></tr>` : ''}</table><hr>`}
     ${v.qr ? `<div class="c">${qrSvg(v.qr)}<br>Hash: ${esc(v.hash || '')}</div><hr>` : ''}
     <div class="c">${v.provisional ? 'Ticket provisional: venta hecha sin internet. El comprobante con su número se emite solo al volver la conexión.' : v.doc === 'nota_venta' ? 'Documento interno. No válido como comprobante de pago.' : 'Representación impresa del comprobante electrónico.'}<br>¡Gracias por tu compra!</div>`;
 }
@@ -2145,8 +2145,8 @@ function armarPrecuenta(m, items) {
   $('ticket').innerHTML = `
     <div class="c"><b>${EMPRESA.nombre}</b></div><hr>
     <div class="c"><b>PRECUENTA</b><br>${esc(m.mesa)}${m.mozo ? ' · ' + esc(m.mozo) : ''}<br>${new Date().toLocaleString('es-PE')}</div><hr>
-    <table>${items.map(i => `<tr><td>${Number(i.cantidad)} x ${esc(i.productos.nombre)}</td><td class="r">${(i.cantidad * i.precio_unit).toFixed(2)}</td></tr>`).join('')}</table><hr>
-    <table><tr><td><b>TOTAL S/</b></td><td class="r"><b>${total.toFixed(2)}</b></td></tr></table><hr>
+    <table>${items.map(i => `<tr><td>${Number(i.cantidad)} x ${esc(i.productos.nombre)}</td><td class="r">${S(i.cantidad * i.precio_unit)}</td></tr>`).join('')}</table><hr>
+    <table><tr><td><b>TOTAL</b></td><td class="r"><b>${S(total)}</b></td></tr></table><hr>
     <div class="c">Documento informativo. No es comprobante de pago.</div>`;
 }
 
