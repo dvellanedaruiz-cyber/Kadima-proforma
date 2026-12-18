@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi portal · Kadima</title>
+<meta name="theme-color" content="#7B1A1A">
+<link rel="icon" href="pos-icon-192.png">
+<link rel="apple-touch-icon" href="pos-icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Libre+Franklin:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--guinda:#7B1A1A;--guinda-90:#6A1616;--crema:#F5ECD7;--fondo:#F7F5F0;--sup:#fff;--linea:#E7E2D8;--tinta:#28211C;--tinta2:#6E645B;--tinta3:#9C9188;--ok:#1e6b34;--mal:#a52222;--sombra:0 1px 2px rgba(40,33,28,.05),0 4px 16px rgba(40,33,28,.06)}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{font-family:'Libre Franklin',system-ui,sans-serif;background:var(--fondo);color:var(--tinta);font-size:15px;line-height:1.45}
+.oculto{display:none!important}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+.top{background:linear-gradient(180deg,var(--guinda),var(--guinda-90));color:#fff}
+.top-in{max-width:640px;margin:0 auto;padding:16px}
+.marca{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.marca b{font-family:'Fraunces',serif;font-size:1.3rem;color:var(--crema)}
+.marca span{font-size:.68rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:rgba(245,236,215,.75)}
+.hola{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(245,236,215,.25)}
+.hola b{font-family:'Fraunces',serif;font-size:1.15rem;font-weight:600}
+.hola small{display:block;font-size:.72rem;color:rgba(245,236,215,.75);font-weight:700;letter-spacing:1px}
+.salir{border:1px solid rgba(245,236,215,.4);background:rgba(255,255,255,.1);color:var(--crema);border-radius:9px;padding:7px 12px;font-size:.8rem;font-weight:700;cursor:pointer}
+main{max-width:640px;margin:0 auto;padding:16px 16px 60px}
+.seg{display:flex;background:#EDE9E0;border-radius:10px;padding:3px;margin-bottom:16px}
+.seg button{flex:1;border:0;background:transparent;font-weight:700;font-size:.9rem;color:var(--tinta2);padding:10px 4px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--sup);color:var(--guinda);box-shadow:var(--sombra)}
+.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--mal);color:#fff;font-size:.72rem;line-height:18px;margin-left:4px}
+.card{background:var(--sup);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:14px}
+.card h2{font-family:'Fraunces',serif;font-weight:600;font-size:1.1rem;color:#4E0F0F;padding:13px 16px;border-bottom:1px solid var(--linea);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card h2 small{font-family:'Libre Franklin',sans-serif;font-size:.74rem;color:var(--tinta2);font-weight:600}
+.pad{padding:14px 16px}
+.semana{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--linea)}
+.semana button{flex:none;width:38px;height:38px;border-radius:10px;border:1px solid var(--linea);background:#fff;font-size:1.1rem;font-weight:800;cursor:pointer;color:var(--guinda)}
+.semana div{flex:1;text-align:center;font-weight:700;font-size:.92rem}
+.fila{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid #F1EDE4}
+.fila:last-child{border-bottom:0}
+.fila.hoy{background:#FDFAF3}
+.dia{width:92px;flex:none}
+.dia b{display:block;font-size:.92rem}
+.dia span{font-size:.68rem;font-weight:700;color:var(--tinta3);letter-spacing:.5px;text-transform:uppercase}
+.dia .h{color:var(--guinda)}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:.84rem;font-weight:700;padding:5px 10px;border-radius:8px;border:1px solid;white-space:nowrap}
+.chip i{width:8px;height:8px;border-radius:50%}
+.chip small{font-weight:600;opacity:.8}
+.mini{display:inline-block;border-radius:6px;padding:3px 7px;font-weight:800;font-size:.74rem;color:#fff;min-width:30px;text-align:center}
+.vacio{color:var(--tinta3);text-align:center;padding:26px 16px}
+.acciones{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:16px}
+.accion{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid var(--linea);background:var(--sup);border-radius:12px;padding:14px 16px;box-shadow:var(--sombra);cursor:pointer;font-weight:700;color:var(--tinta)}
+.accion span{font-size:1.5rem}
+.accion small{display:block;font-weight:500;color:var(--tinta2);font-size:.8rem}
+.lbl{font-size:.7rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--tinta3);margin:18px 2px 8px}
+.sol{padding:12px 16px;border-bottom:1px solid #F1EDE4}
+.sol:last-child{border-bottom:0}
+.sol .t{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.sol .d{font-size:.84rem;color:var(--tinta2);margin-top:3px}
+.est{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.est.med{background:#fff3df;color:#8a5a00}.est.mal{background:#fbe9e9;color:var(--mal)}.est.ok{background:#e7f4ea;color:var(--ok)}.est.gr{background:#eee;color:#666}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:var(--guinda);color:#fff;width:100%}
+.btn.sec{background:#fff;color:var(--guinda);border:1px solid #e3c6c6}
+.btn.peq{width:auto;padding:7px 12px;font-size:.84rem}
+.btn:disabled{opacity:.5}
+.fila2{display:flex;gap:8px;margin-top:10px}
+.fila2 .btn{flex:1}
+label.campo{display:block;font-size:.78rem;font-weight:700;color:var(--tinta2);margin:12px 0 5px}
+input.in,select.in,textarea.in{width:100%;border:1px solid var(--linea);border-radius:10px;padding:12px;background:#fff;color:var(--tinta)}
+textarea.in{min-height:70px;resize:vertical}
+.error{color:var(--mal);font-size:.86rem;min-height:18px;margin-top:8px}
+.nota{background:#FDFAF3;border:1px solid var(--linea);border-radius:10px;padding:10px 12px;font-size:.84rem;color:var(--tinta2)}
+.login{max-width:380px;margin:30px auto;padding:0 16px}
+.login .card{padding:20px}
+.login h1{font-family:'Fraunces',serif;font-weight:600;font-size:1.4rem;color:#4E0F0F}
+.login p{color:var(--tinta2);font-size:.88rem;margin-top:4px}
+.pinin{letter-spacing:12px;text-align:center;font-size:24px!important;font-weight:800}
+.check{display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--tinta2);margin-top:12px}
+.check input{width:18px;height:18px}
+/* hoja (formularios) */
+.hoja{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.hoja .caja{background:var(--fondo);width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 26px}
+.hoja .cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.hoja .cab b{font-family:'Fraunces',serif;font-size:1.15rem;color:#4E0F0F}
+.x{border:0;background:#EDE9E0;width:36px;height:36px;border-radius:50%;font-size:1.2rem;cursor:pointer}
+.personas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.persona{border:1px solid var(--linea);background:var(--sup);border-radius:10px;padding:10px 6px;font-weight:600;font-size:.86rem;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.persona.on{border-color:var(--guinda);color:var(--guinda);font-weight:800;box-shadow:0 0 0 2px #7B1A1A22}
+.dias{background:var(--sup);border:1px solid var(--linea);border-radius:12px;overflow:hidden}
+.dias .r{display:grid;grid-template-columns:28px 1fr 62px 62px;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #F1EDE4;cursor:pointer}
+.dias .r:last-child{border-bottom:0}
+.dias .r.cab{cursor:default;font-size:.68rem;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--tinta3)}
+.dias .r.on{background:#FBF1E6}
+.dias .r.igual{opacity:.45}
+.dias .r input{width:18px;height:18px}
+.dias .r .c{text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#28211C;color:#fff;padding:11px 16px;border-radius:10px;font-size:.88rem;z-index:60;max-width:90vw}
+</style>
+</head>
+<body>
+
+<section id="v-login" class="login oculto">
+  <div style="text-align:center;margin-bottom:16px"><b style="font-family:'Fraunces',serif;font-size:1.6rem;color:var(--guinda)">Kadima</b></div>
+  <div class="card">
+    <h1>Mi portal</h1>
+    <p>Mira tu horario y pide cambios de descanso, permisos o adelantos.</p>
+    <form id="f-login" autocomplete="off">
+      <label class="campo" for="l-cod">Tu código</label>
+      <input class="in" id="l-cod" placeholder="T001" autocapitalize="characters" maxlength="6" required>
+      <label class="campo" for="l-pin">Tu clave (4 números)</label>
+      <input class="in pinin" id="l-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" required>
+      <label class="check"><input type="checkbox" id="l-rec" checked> Recordarme en este celular</label>
+      <div class="error" id="l-err"></div>
+      <button class="btn" id="l-ok">Entrar</button>
+    </form>
+  </div>
+  <p style="text-align:center;color:var(--tinta3);font-size:.8rem">¿No tienes clave o la olvidaste? Pídela a administración.</p>
+</section>
+
+<section id="v-app" class="oculto">
+  <div class="top"><div class="top-in">
+    <div class="marca"><b>Kadima</b><span>Mi portal</span></div>
+    <div class="hola"><div><b id="h-nom"></b><small id="h-cod"></small></div><button class="salir" id="b-salir">Salir</button></div>
+  </div></div>
+  <main>
+    <div class="seg" id="seg"><button data-v="hor" class="on">Mi horario</button><button data-v="sol">Solicitudes</button></div>
+    <div id="cont"><div class="vacio">Cargando…</div></div>
+  </main>
+</section>
+
+<div id="hoja" class="hoja oculto"><div class="caja" id="hoja-caja"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.79.0/dist/umd/supabase.js"></script>
+<script>
+// =====================================================================
+// Kadima · Portal del trabajador (kadima.pe/mi)
+// Entra con su código (T001) y su clave de 4 dígitos (se crea en kadima.pe/rh › Accesos y PIN).
+// Necesita rh_3_portal_solicitudes.sql en Supabase.
+// =====================================================================
+const sb = supabase.createClient('https://odhcnrjbmydjghafichc.supabase.co', 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK', { auth: { persistSession: false } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const deIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function lunesDe(f) { const d = new Date(f); const w = d.getDay(); d.setDate(d.getDate() - (w === 0 ? 6 : w - 1)); d.setHours(0, 0, 0, 0); return d; }
+const masDias = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const hora = h => h ? String(h).slice(0, 5) : '';
+const fCorta = f => { const d = deIso(f); return `${DIAS[(d.getDay() + 6) % 7].slice(0, 3)} ${d.getDate()}/${pad(d.getMonth() + 1)}`; };
+const S = n => 'S/ ' + Number(n || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ls = { get: k => { try { return localStorage.getItem('kmi_' + k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('kmi_' + k) : localStorage.setItem('kmi_' + k, v); } catch (e) {} } };
+const ss = { get: k => { try { return sessionStorage.getItem('kmi_' + k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? sessionStorage.removeItem('kmi_' + k) : sessionStorage.setItem('kmi_' + k, v); } catch (e) {} } };
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3000); }
+const errTxt = e => { const m = e?.message || String(e); return /fetch|network/i.test(m) ? 'Sin conexión a internet.' : /portal_/.test(m) && /exist|schema cache/i.test(m) ? 'El portal todavía no está activado. Avisa a administración.' : m; };
+
+const st = { cod: '', pin: '', vista: 'hor', lunes: lunesDe(new Date()), datos: null, rango: null };
+
+// ===================== ENTRAR =====================
+async function rpc(nombre, args) {
+  const { data, error } = await sb.rpc(nombre, { p_codigo: st.cod, p_pin: st.pin, ...args });
+  if (error) throw new Error(errTxt(error));
+  if (!data || !data.ok) { const e = new Error(data?.error || 'Error'); e.auth = /incorrect|intentos/i.test(data?.error || ''); throw e; }
+  return data;
+}
+$('f-login').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const cod = $('l-cod').value.trim().toUpperCase(), pin = $('l-pin').value.trim();
+  $('l-err').textContent = '';
+  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'La clave tiene 4 números.';
+  $('l-ok').disabled = true;
+  st.cod = cod; st.pin = pin;
+  try {
+    const r = await rpc('portal_entrar', {});
+    ls.set('cod', cod);
+    if ($('l-rec').checked) ls.set('pin', pin); else { ls.set('pin', null); ss.set('pin', pin); }
+    entrar(r.yo);
+  } catch (e) { $('l-err').textContent = e.message; st.pin = ''; }
+  $('l-ok').disabled = false;
+});
+function entrar(yo) {
+  $('v-login').classList.add('oculto'); $('v-app').classList.remove('oculto');
+  $('h-nom').textContent = 'Hola, ' + yo.nombre_corto; $('h-cod').textContent = yo.codigo;
+  cargar();
+}
+function salir(msg) {
+  ls.set('pin', null); ss.set('pin', null); st.pin = ''; st.datos = null;
+  $('v-app').classList.add('oculto'); $('v-login').classList.remove('oculto');
+  $('l-cod').value = st.cod || ls.get('cod') || ''; $('l-pin').value = ''; $('l-err').textContent = msg || '';
+}
+$('b-salir').onclick = () => salir();
+
+// ===================== DATOS =====================
+async function cargar(lunes) {
+  if (lunes) st.lunes = lunes;
+  const desde = masDias(lunesDe(new Date()) < st.lunes ? lunesDe(new Date()) : st.lunes, -7), hasta = masDias(st.lunes, 34);
+  try {
+    const d = await rpc('portal_datos', { p_desde: iso(desde), p_hasta: iso(hasta) });
+    st.datos = d; st.rango = [iso(desde), iso(hasta)];
+    st.dias = {}; d.dias.forEach(x => st.dias[x.t + '|' + x.f] = x.c);
+    st.turnos = Object.fromEntries(d.turnos.map(t => [t.codigo, t]));
+    $('h-nom').textContent = 'Hola, ' + d.yo.nombre_corto;
+    pintar();
+  } catch (e) { if (e.auth) return salir(e.message); $('cont').innerHTML = `<div class="card"><div class="vacio">${esc(e.message)}<br><br><button class="btn sec peq" onclick="cargar()">Reintentar</button></div></div>`; }
+}
+const turnoDe = c => st.turnos && st.turnos[c];
+const chip = c => { const x = turnoDe(c); if (!c) return '<span class="chip" style="color:#9C9188;border-color:#E7E2D8">Sin asignar</span>';
+  const col = x?.color || '#888'; return `<span class="chip" style="color:${esc(col)};border-color:${esc(col)}55;background:${esc(col)}12"><i style="background:${esc(col)}"></i>${esc(x?.nombre || c)}${x?.hora_inicio ? ` <small>${hora(x.hora_inicio)} – ${hora(x.hora_fin)}</small>` : ''}</span>`; };
+const mini = c => { const x = turnoDe(c); return c ? `<span class="mini" style="background:${esc(x?.color || '#888')}">${esc(c)}</span>` : '<span class="mini" style="background:#ddd;color:#888">—</span>'; };
+const nomDe = id => (st.datos.equipo.find(t => t.id === id) || {}).nombre_corto || (id === st.datos.yo.id ? 'Tú' : '¿?');
+
+$('seg').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; st.vista = b.dataset.v; pintar(); };
+function pintar() {
+  const d = st.datos; if (!d) return;
+  const entrantes = d.solicitudes.filter(s => s.companera_id === d.yo.id && s.estado === 'pendiente_companera');
+  [...$('seg').children].forEach(b => b.classList.toggle('on', b.dataset.v === st.vista));
+  $('seg').children[1].innerHTML = 'Solicitudes' + (entrantes.length ? `<span class="badge">${entrantes.length}</span>` : '');
+  st.vista === 'hor' ? pintarHor() : pintarSol(entrantes);
+}
+function pintarHor() {
+  const d = st.datos, hoy = iso(new Date()), fechas = [0, 1, 2, 3, 4, 5, 6].map(i => iso(masDias(st.lunes, i)));
+  if (fechas[0] < st.rango[0] || fechas[6] > st.rango[1]) { $('cont').innerHTML = '<div class="vacio">Cargando…</div>'; return cargar(); }
+  const l = st.lunes, f = masDias(l, 6);
+  const tit = l.getMonth() === f.getMonth() ? `Del ${l.getDate()} al ${f.getDate()} de ${MESES[l.getMonth()]}` : `${l.getDate()} ${MESES[l.getMonth()].slice(0, 3)} – ${f.getDate()} ${MESES[f.getMonth()].slice(0, 3)}`;
+  const entr = d.solicitudes.filter(s => s.companera_id === d.yo.id && s.estado === 'pendiente_companera').length;
+  $('cont').innerHTML = `
+    ${entr ? `<div class="nota" style="margin-bottom:12px;border-color:#e3c6c6">🔁 Tienes <b>${entr}</b> pedido(s) de cambio por responder. <a href="#" id="ir-sol" style="color:var(--guinda);font-weight:700">Ver</a></div>` : ''}
+    <div class="card">
+      <div class="semana"><button id="w-ant">‹</button><div>${tit}<br><small style="color:var(--tinta3);font-weight:600">${iso(lunesDe(new Date())) === fechas[0] ? 'Esta semana' : l < new Date() ? 'Semana pasada' : 'Próxima semana'}</small></div><button id="w-sig">›</button></div>
+      ${fechas.map((x, i) => `<div class="fila ${x === hoy ? 'hoy' : ''}"><div class="dia"><b>${DIAS[i]}</b><span class="${x === hoy ? 'h' : ''}">${x === hoy ? 'Hoy' : Number(x.slice(8)) + ' ' + MESES[Number(x.slice(5, 7)) - 1].slice(0, 3)}</span></div>${chip(st.dias[d.yo.id + '|' + x])}</div>`).join('')}
+    </div>
+    <button class="btn sec" id="b-nueva">＋ Nueva solicitud</button>`;
+  $('w-ant').onclick = () => { st.lunes = masDias(st.lunes, -7); pintarHor(); };
+  $('w-sig').onclick = () => { st.lunes = masDias(st.lunes, 7); pintarHor(); };
+  $('b-nueva').onclick = () => { st.vista = 'sol'; pintar(); };
+  if ($('ir-sol')) $('ir-sol').onclick = e => { e.preventDefault(); st.vista = 'sol'; pintar(); };
+}
+const EST = { pendiente_companera: ['med', 'Esperando a tu compañera'], pendiente_admin: ['med', 'Esperando aprobación'], aprobada: ['ok', 'Aprobada ✓'], rechazada: ['mal', 'Rechazada'], cancelada: ['gr', 'Cancelada'] };
+const TIPO = { intercambio: '🔁 Cambio de descanso / turno', permiso: '🚪 Permiso', adelanto: '💵 Adelanto de sueldo' };
+function detalleSol(s, yo) {
+  if (s.tipo === 'intercambio') {
+    const soyYo = s.trabajador_id === yo, otra = soyYo ? s.companera : s.nombre;
+    return `Con <b>${esc(otra || '')}</b> · ${s.fechas.map(fCorta).join(', ')}`;
+  }
+  if (s.tipo === 'permiso') return `${s.fechas.map(fCorta).join(', ')} · ${s.dia_completo ? 'día completo' : Number(s.horas) + ' hora(s)'}`;
+  return `<b>${S(s.monto)}</b>`;
+}
+function pintarSol(entrantes) {
+  const d = st.datos, yo = d.yo.id, mias = d.solicitudes.filter(s => s.trabajador_id === yo || (s.companera_id === yo && s.estado !== 'pendiente_companera'));
+  $('cont').innerHTML = `
+    ${entrantes.length ? `<div class="lbl" style="margin-top:0">Te piden un cambio</div>
+      ${entrantes.map(s => `<div class="card"><div class="pad">
+        <b>${esc(s.nombre)}</b> te pide cambiar ${s.fechas.length > 1 ? 'estos días' : 'este día'}:
+        <div style="margin-top:8px">${s.fechas.map(f => `<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><span style="width:80px;font-weight:700;font-size:.86rem">${fCorta(f)}</span>Tú: ${mini(st.dias[yo + '|' + f])} → ${mini(st.dias[s.trabajador_id + '|' + f])}</div>`).join('')}</div>
+        ${s.motivo ? `<div class="d" style="color:var(--tinta2);font-size:.84rem;margin-top:6px">Motivo: ${esc(s.motivo)}</div>` : ''}
+        <div class="fila2"><button class="btn sec" data-resp="${s.id}" data-ok="0">Rechazar</button><button class="btn" data-resp="${s.id}" data-ok="1">Aceptar cambio</button></div>
+        <div style="font-size:.76rem;color:var(--tinta3);margin-top:6px">Si aceptas, pasa a administración para su aprobación final.</div>
+      </div></div>`).join('')}` : ''}
+    <div class="lbl" style="${entrantes.length ? '' : 'margin-top:0'}">Pedir</div>
+    <div class="acciones">
+      <button class="accion" data-nueva="intercambio"><span>🔁</span><div>Cambiar descanso o turno<small>Con una compañera, para días específicos</small></div></button>
+      <button class="accion" data-nueva="permiso"><span>🚪</span><div>Permiso<small>Ausentarte un día o unas horas</small></div></button>
+      <button class="accion" data-nueva="adelanto"><span>💵</span><div>Adelanto de sueldo<small>Se descuenta en tu planilla del mes</small></div></button>
+    </div>
+    <div class="lbl">Mis solicitudes</div>
+    <div class="card">${mias.length ? mias.map(s => { const [c, t] = EST[s.estado] || ['gr', s.estado]; return `<div class="sol">
+        <div class="t"><b style="font-size:.9rem">${TIPO[s.tipo]}</b><span class="est ${c}">${t}</span></div>
+        <div class="d">${detalleSol(s, yo)}</div>
+        ${s.tipo === 'intercambio' && s.companera_id === yo ? `<div class="d">Te lo pidió ${esc(s.nombre)}</div>` : ''}
+        ${s.estado === 'rechazada' && s.nota_admin ? `<div class="d">Motivo: ${esc(s.nota_admin)}</div>` : ''}
+        ${s.trabajador_id === yo && s.estado.startsWith('pendiente') ? `<div style="margin-top:6px"><button class="btn sec peq" data-cancel="${s.id}">Cancelar solicitud</button></div>` : ''}
+      </div>`; }).join('') : '<div class="vacio">Aún no tienes solicitudes.</div>'}</div>`;
+  $('cont').onclick = async e => {
+    const n = e.target.closest('[data-nueva]'), r = e.target.closest('[data-resp]'), c = e.target.closest('[data-cancel]');
+    if (n) return ({ intercambio: formIntercambio, permiso: formPermiso, adelanto: formAdelanto })[n.dataset.nueva]();
+    if (r) {
+      const ok = r.dataset.ok === '1';
+      if (!confirm(ok ? '¿Aceptas este cambio de horario?' : '¿Rechazas este cambio?')) return;
+      r.disabled = true;
+      try { const x = await rpc('portal_responder', { p_id: Number(r.dataset.resp), p_acepta: ok }); if (x.avisar) avisar(Number(r.dataset.resp)); toast(ok ? '✓ Aceptado. Ahora lo aprueba administración.' : 'Cambio rechazado.'); cargar(); }
+      catch (er) { r.disabled = false; alert(er.message); }
+    }
+    if (c) {
+      if (!confirm('¿Cancelar esta solicitud?')) return;
+      c.disabled = true;
+      try { await rpc('portal_cancelar', { p_id: Number(c.dataset.cancel) }); toast('Solicitud cancelada.'); cargar(); } catch (er) { c.disabled = false; alert(er.message); }
+    }
+  };
+}
+// aviso por correo a administración (si falla, igual se ve en kadima.pe/rh)
+function avisar(id) { try { sb.functions.invoke('rh-aviso', { body: { id } }).catch(() => {}); } catch (e) {} }
+
+// ===================== FORMULARIOS =====================
+function hoja(html) { $('hoja-caja').innerHTML = html; $('hoja').classList.remove('oculto'); $('hoja-caja').scrollTop = 0; }
+function cerrarHoja() { $('hoja').classList.add('oculto'); $('hoja-caja').innerHTML = ''; }
+$('hoja').addEventListener('mousedown', e => { if (e.target.id === 'hoja') cerrarHoja(); });
+async function enviar(p, btn, msj) {
+  btn.disabled = true; $('fx-err').textContent = '';
+  try {
+    const r = await rpc('portal_solicitar', { p });
+    if (r.avisar) avisar(r.id);
+    cerrarHoja(); toast(msj); st.vista = 'sol'; cargar();
+  } catch (e) { btn.disabled = false; $('fx-err').textContent = e.message; }
+}
+function formIntercambio() {
+  const d = st.datos, yo = d.yo.id, hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const fechas = [...Array(28)].map((_, i) => iso(masDias(hoy, i))).filter(f => f <= st.rango[1]);
+  const x = { comp: null, sel: new Set() };
+  const pinta = () => {
+    const ella = x.comp && d.equipo.find(t => t.id === x.comp);
+    hoja(`<div class="cab"><b>🔁 Cambiar descanso o turno</b><button class="x" id="fx-x">×</button></div>
+      <div class="nota">Elige con quién cambias y marca el día (o los 2 días) que intercambian. Ejemplo: tú descansas el martes y ella el jueves → marcas martes y jueves.</div>
+      <label class="campo">¿Con quién?</label>
+      <div class="personas" id="fx-p">${d.equipo.map(t => `<button class="persona ${x.comp === t.id ? 'on' : ''}" data-p="${t.id}">${esc(t.nombre_corto)}</button>`).join('')}</div>
+      ${ella ? `<label class="campo">Marca hasta 2 días</label>
+        <div class="dias" id="fx-d">
+          <div class="r cab"><span></span><span>Día</span><span class="c">Tú</span><span class="c">${esc(ella.nombre_corto.slice(0, 8))}</span></div>
+          ${fechas.map(f => { const a = st.dias[yo + '|' + f], b = st.dias[ella.id + '|' + f], igual = (a || '') === (b || '');
+            return `<label class="r ${x.sel.has(f) ? 'on' : ''} ${igual ? 'igual' : ''}" data-f="${f}"><input type="checkbox" ${x.sel.has(f) ? 'checked' : ''} ${igual ? 'disabled' : ''}><span>${fCorta(f)}</span><span class="c">${mini(x.sel.has(f) ? b : a)}</span><span class="c">${mini(x.sel.has(f) ? a : b)}</span></label>`; }).join('')}
+        </div>
+        <div style="font-size:.76rem;color:var(--tinta3);margin-top:6px">Los días marcados ya muestran cómo quedaría. En gris: mismo turno, no hay nada que cambiar.</div>
+        <label class="campo">Motivo (opcional)</label><textarea class="in" id="fx-m" maxlength="300" placeholder="Ej. tengo una cita médica"></textarea>` : ''}
+      <div class="error" id="fx-err"></div>
+      <button class="btn" id="fx-ok" ${ella && x.sel.size ? '' : 'disabled'}>Enviar a ${ella ? esc(ella.nombre_corto) : 'mi compañera'}</button>`);
+    $('fx-x').onclick = cerrarHoja;
+    $('fx-p').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { x.comp = Number(b.dataset.p); x.sel.clear(); pinta(); } };
+    if ($('fx-d')) $('fx-d').onclick = e => {
+      const r = e.target.closest('[data-f]'); if (!r || r.classList.contains('igual')) return; e.preventDefault();
+      const f = r.dataset.f; if (x.sel.has(f)) x.sel.delete(f); else { if (x.sel.size >= 2) return toast('Máximo 2 días por solicitud.'); x.sel.add(f); }
+      const m = $('fx-m') ? $('fx-m').value : ''; pinta(); if ($('fx-m')) $('fx-m').value = m;
+    };
+    $('fx-ok').onclick = () => enviar({ tipo: 'intercambio', companera_id: x.comp, fechas: [...x.sel].sort(), motivo: $('fx-m') ? $('fx-m').value : '' }, $('fx-ok'), `✓ Enviado a ${ella.nombre_corto}. Le aparecerá para aceptar.`);
+  };
+  pinta();
+}
+function formPermiso() {
+  const hoy = iso(new Date());
+  hoja(`<div class="cab"><b>🚪 Pedir permiso</b><button class="x" id="fx-x">×</button></div>
+    <label class="campo">Desde</label><input class="in" type="date" id="fx-d1" value="${hoy}" min="${iso(masDias(new Date(), -7))}">
+    <label class="campo">Hasta (si es más de un día)</label><input class="in" type="date" id="fx-d2" value="" min="${hoy}">
+    <label class="campo">¿Cuánto tiempo?</label>
+    <div class="seg" id="fx-tipo" style="margin:0"><button data-v="1" class="on" type="button">Día completo</button><button data-v="0" type="button">Algunas horas</button></div>
+    <div id="fx-hw" class="oculto"><label class="campo">¿Cuántas horas?</label><input class="in" type="number" id="fx-h" min="0.5" max="8" step="0.5" inputmode="decimal" placeholder="Ej. 2"></div>
+    <label class="campo">Motivo</label><textarea class="in" id="fx-m" maxlength="300" placeholder="Ej. trámite en RENIEC"></textarea>
+    <div class="error" id="fx-err"></div>
+    <button class="btn" id="fx-ok">Enviar solicitud</button>`);
+  let completo = true;
+  $('fx-x').onclick = cerrarHoja;
+  $('fx-tipo').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; completo = b.dataset.v === '1'; [...$('fx-tipo').children].forEach(y => y.classList.toggle('on', y === b)); $('fx-hw').classList.toggle('oculto', completo); };
+  $('fx-ok').onclick = () => {
+    const d1 = $('fx-d1').value, d2 = $('fx-d2').value || d1;
+    if (!d1) return $('fx-err').textContent = 'Elige la fecha.';
+    if (d2 < d1) return $('fx-err').textContent = '"Hasta" no puede ser antes de "Desde".';
+    const fechas = []; for (let d = deIso(d1); iso(d) <= d2; d = masDias(d, 1)) fechas.push(iso(d));
+    if (fechas.length > 14) return $('fx-err').textContent = 'Máximo 14 días por solicitud.';
+    if (!completo && fechas.length > 1) return $('fx-err').textContent = 'Un permiso por horas es para un solo día.';
+    enviar({ tipo: 'permiso', fechas, dia_completo: completo, horas: completo ? null : $('fx-h').value, motivo: $('fx-m').value }, $('fx-ok'), '✓ Solicitud enviada a administración.');
+  };
+}
+function formAdelanto() {
+  hoja(`<div class="cab"><b>💵 Pedir adelanto de sueldo</b><button class="x" id="fx-x">×</button></div>
+    <label class="campo">Monto (S/)</label><input class="in" type="number" id="fx-mt" min="1" step="1" inputmode="decimal" placeholder="Ej. 200">
+    <label class="campo">Motivo (opcional)</label><textarea class="in" id="fx-m" maxlength="300"></textarea>
+    <div class="nota" style="margin-top:10px">Si se aprueba, se descuenta de tu sueldo de este mes.</div>
+    <div class="error" id="fx-err"></div>
+    <button class="btn" id="fx-ok">Enviar solicitud</button>`);
+  $('fx-x').onclick = cerrarHoja;
+  $('fx-ok').onclick = () => {
+    const m = Number($('fx-mt').value);
+    if (!(m > 0)) return $('fx-err').textContent = 'Escribe el monto.';
+    enviar({ tipo: 'adelanto', monto: m, motivo: $('fx-m').value }, $('fx-ok'), '✓ Solicitud enviada a administración.');
+  };
+}
+
+// ===================== INICIO =====================
+document.addEventListener('visibilitychange', () => { if (!document.hidden && st.pin && $('hoja').classList.contains('oculto')) cargar(); });
+(async () => {
+  st.cod = ls.get('cod') || ''; st.pin = ls.get('pin') || ss.get('pin') || '';
+  if (!st.cod || !st.pin) return salir();
+  $('cont').innerHTML = '<div class="vacio">Cargando…</div>';
+  try { const r = await rpc('portal_entrar', {}); entrar(r.yo); } catch (e) { salir(e.auth ? '' : e.message); }
+})();
+</script>
+</body>
+</html>

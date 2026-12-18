@@ -135,6 +135,7 @@ table.hor tr.area td{font-size:11.5px;font-weight:700;color:var(--vino);text-tra
       <button data-tab="acc">Accesos y PIN</button>
       <button data-tab="hor">Horarios</button>
       <button data-tab="nov">Novedades</button>
+      <button data-tab="sol">Solicitudes</button>
       <button data-tab="pla">Planilla</button>
       <button data-tab="post">Postulantes</button>
     </nav>
@@ -213,6 +214,7 @@ async function iniciar() {
   $('main').innerHTML = '<div class="cargando">Cargando…</div>';
   try { await cargarTodo(); } catch (e) { $('main').innerHTML = `<div class="bloque error">${esc(errTxt(e))}</div>`; return; }
   irTab(st.tab);
+  contarSolicitudes().catch(() => {});
 }
 async function cargarTodo() {
   const [t, u, tu] = await Promise.all([
@@ -226,10 +228,10 @@ async function cargarTodo() {
 }
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) irTab(b.dataset.tab); };
 function irTab(t) {
-  if (!['trab', 'acc', 'hor', 'nov', 'pla', 'post'].includes(t)) t = 'trab';
+  if (!['trab', 'acc', 'hor', 'nov', 'sol', 'pla', 'post'].includes(t)) t = 'trab';
   st.tab = t; guardar('tab', t); $('main').onclick = null;
   [...$('tabs').children].forEach(b => b.classList.toggle('activa', b.dataset.tab === t));
-  ({ trab: tabTrab, acc: tabAcc, hor: tabHor, nov: tabNov, pla: tabPla, post: tabPost })[t]();
+  ({ trab: tabTrab, acc: tabAcc, hor: tabHor, nov: tabNov, sol: tabSol, pla: tabPla, post: tabPost })[t]();
 }
 function abrirModal(html) { $('modal-caja').innerHTML = html; $('modal').classList.remove('oculto'); }
 function cerrarModal() { $('modal').classList.add('oculto'); $('modal-caja').innerHTML = ''; }
@@ -535,13 +537,18 @@ function tabAcc() {
       </table></div>
     </div>
     <div class="bloque"><h3>Qué abre cada rol</h3><p class="ayuda">El rol decide a qué apps puede entrar con su PIN.</p>
-      <div class="roles">${ROLES.map(([k, n, d]) => `<div><b>${n}</b>${d}</div>`).join('')}</div></div>`;
+      <div class="roles">${ROLES.map(([k, n, d]) => `<div><b>${n}</b>${d}</div>`).join('')}</div></div>
+    ${bloqueClavesPortal()}`;
   $('b-acc').onclick = () => nuevoAcceso(null);
+  $('b-link-mi').onclick = async () => { try { await navigator.clipboard.writeText(URL_PORTAL); toast('✓ Link copiado: ' + URL_PORTAL); } catch (e) { prompt('Copia este link:', URL_PORTAL); } };
   $('main').onclick = e => {
     const v = e.target.dataset.ver, ed = e.target.dataset.ed, cr = e.target.dataset.crear;
     if (v) { const id = Number(v); st.verPin.has(id) ? st.verPin.delete(id) : st.verPin.add(id); tabAcc(); }
     if (ed) editarAcceso(st.usuarios.find(u => u.id === Number(ed)));
     if (cr) nuevoAcceso(Number(cr));
+    const cp = e.target.dataset.cpin, qp = e.target.dataset.qpin;
+    if (cp) clavePortal(st.trab.find(t => t.id === Number(cp)));
+    if (qp) quitarClavePortal(st.trab.find(t => t.id === Number(qp)));
   };
 }
 function nuevoAcceso(trabId) { editarAcceso({ id: null, nombre: '', rol: 'caja', pin: pinAlAzar(null), activo: true, trabajador_id: trabId }); }
@@ -700,6 +707,7 @@ function pintarHor() {
         <tr class="tot"><td style="text-align:left">Cobertura</td>${fechas.map(f => `<td>${trabajo.map(tu => { const k = trabs.filter(t => h.dias[t.id + '|' + f] === tu.codigo).length; return k ? `<div><b style="color:${esc(tu.color)}">${k}</b> ${esc(tu.nombre.toLowerCase())}</div>` : ''; }).join('') || '—'}</td>`).join('')}</tr>
       </table></div>` : '<div class="vacio">No hay trabajadores activos en esta área. Agrégalos en la pestaña Trabajadores.</div>'}
       <div class="pie">
+        <button class="btn peq" id="h-gen">🔄 Generar mes</button>
         <button class="btn sec peq" id="h-copiar">⧉ Copiar semana anterior</button>
         <button class="btn gris peq" id="h-limpiar">Limpiar semana</button>
         <span class="esp"></span>
@@ -725,6 +733,7 @@ function pintarHor() {
   $('h-pinc').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { h.pincel = b.dataset.p; guardar('h_pincel', h.pincel); pintarHor(); } };
   const tabla = $('main').querySelector('table.hor');
   if (tabla) tabla.onclick = e => { const c = e.target.closest('td.c'); if (c) pintarCelda(Number(c.dataset.t), c.dataset.f); };
+  $('h-gen').onclick = abrirGenerarMes;
   $('h-copiar').onclick = () => copiarSemana(trabs);
   $('h-limpiar').onclick = () => limpiarSemana(trabs, fechas);
   $('h-excel').onclick = () => excelSemana(trabs, fechas);
@@ -816,6 +825,264 @@ async function nuevoTurno() {
   const r = await sb.from('turnos').insert({ codigo: c, nombre: n, tipo: 'trabajo', orden: 50 });
   if (r.error) return alert(errTxt(r.error));
   await cargarTodo(); toast('✓ Turno agregado'); pintarHor();
+}
+
+
+// ===================== GENERAR MES (descanso que rota) =====================
+// Cada semana (lun–dom) pertenece al mes de su DOMINGO: así la semana en la que cambia el mes ya usa el plan del mes nuevo.
+const URL_PORTAL = 'https://kadima.pe/mi';
+const DOW = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const dowDe = d => d.getDay() || 7;                         // 1 = lunes … 7 = domingo
+const rotar = d => d ? (d % 7) + 1 : d;                      // lun → mar → … → dom → lun
+function rangoMesSemanas(mes) {                              // mes = 'YYYY-MM'
+  const [y, m] = mes.split('-').map(Number), d1 = new Date(y, m - 1, 1), ult = new Date(y, m, 0);
+  const desde = lunesDe(d1), hasta = masDias(ult, -(ult.getDay()));   // domingo en o antes del último día
+  return { desde, hasta };
+}
+const mesAnt = mes => { const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const turnosTrabajo = () => st.turnos.filter(t => t.tipo === 'trabajo' && t.activo);
+const codDescanso = () => (st.turnos.find(t => t.tipo === 'descanso' && t.activo) || st.turnos.find(t => t.tipo === 'descanso') || {}).codigo || 'D';
+const TIPOS_FIJOS = ['vacaciones', 'permiso', 'descanso_medico', 'ausencia'];   // nunca se pisan al generar
+
+async function abrirGenerarMes() {
+  const hoy = new Date(), sig = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+  const mes = `${sig.getFullYear()}-${pad(sig.getMonth() + 1)}`;
+  abrirModal(`<div class="cab"><h3>🔄 Generar horario del mes</h3><button class="cerrar" id="gm-x">×</button></div>
+    <div class="barra-acc"><label class="cod">Mes <input type="month" id="gm-mes" value="${mes}" style="width:auto"></label><span class="cod" id="gm-rango"></span></div>
+    <div id="gm-cuerpo"><div class="cargando">Cargando…</div></div>`);
+  $('gm-x').onclick = cerrarModal;
+  $('gm-mes').onchange = () => cargarGenerarMes($('gm-mes').value);
+  cargarGenerarMes(mes);
+}
+async function cargarGenerarMes(mes) {
+  if (!/^\d{4}-\d{2}$/.test(mes)) return;
+  const { desde, hasta } = rangoMesSemanas(mes), ant = mesAnt(mes), ra = rangoMesSemanas(ant);
+  $('gm-rango').textContent = `Semanas del lun ${fechaTxt(iso(desde))} al dom ${fechaTxt(iso(hasta))}`;
+  const trabs = st.trab.filter(t => t.activo && (!t.fecha_ingreso || t.fecha_ingreso <= iso(hasta)));
+  const [pl, hd] = await Promise.all([
+    sb.from('rh_plan_mes').select('*').in('mes', [mes + '-01', ant + '-01']),
+    sb.from('horario_dias').select('trabajador_id,fecha,turno').gte('fecha', iso(ra.desde)).lte('fecha', iso(hasta)),
+  ]);
+  if (pl.error || hd.error) { $('gm-cuerpo').innerHTML = `<div class="error">${esc(/rh_plan_mes/.test((pl.error || hd.error).message) ? 'Falta correr rh_3_portal_solicitudes.sql en Supabase.' : errTxt(pl.error || hd.error))}</div>`; return; }
+  const plan = {}, planAnt = {}; (pl.data || []).forEach(p => (p.mes.slice(0, 7) === mes ? plan : planAnt)[p.trabajador_id] = p);
+  const existentes = {}; (hd.data || []).forEach(x => existentes[x.trabajador_id + '|' + x.fecha] = x.turno);
+  const trab = turnosTrabajo(), cD = codDescanso(), tipoDe = c => turnoDe(c)?.tipo;
+  // del horario del mes anterior: el día de la semana en que más descansó y el turno más usado de cada día
+  const inferir = tid => {
+    const cuentaD = {}, porDia = {};
+    for (let d = new Date(ra.desde); d <= ra.hasta; d = masDias(d, 1)) {
+      const c = existentes[tid + '|' + iso(d)], w = dowDe(d); if (!c) continue;
+      if (tipoDe(c) === 'descanso') cuentaD[w] = (cuentaD[w] || 0) + 1;
+      if (tipoDe(c) === 'trabajo') { porDia[w] = porDia[w] || {}; porDia[w][c] = (porDia[w][c] || 0) + 1; }
+    }
+    const top = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const d = Number(top(cuentaD)) || null, turnos = {};
+    for (let w = 1; w <= 7; w++) turnos[w] = top(porDia[w]) || null;
+    return d || Object.values(turnos).some(Boolean) ? { descanso_dow: d, turnos } : null;
+  };
+  const filas = trabs.map(t => {
+    let p = plan[t.id], origen = 'guardado';
+    if (!p) {
+      const pa = planAnt[t.id] || inferir(t.id);
+      origen = pa ? (t.descanso_fijo ? 'fijo' : 'rotado') : 'nuevo';
+      p = pa ? { descanso_dow: t.descanso_fijo ? pa.descanso_dow : rotar(pa.descanso_dow), turnos: { ...pa.turnos } } : { descanso_dow: null, turnos: {} };
+    }
+    const turnos = {}; for (let w = 1; w <= 7; w++) turnos[w] = (p.turnos || {})[w] || (trab[0] && trab[0].codigo) || '';
+    return { t, descanso: p.descanso_dow || null, fijo: !!t.descanso_fijo, turnos, origen };
+  });
+  const ORIG = { guardado: '<span class="tag ok">guardado</span>', rotado: '<span class="tag az">rotó +1 día</span>', fijo: '<span class="tag med">fijo</span>', nuevo: '<span class="tag">nuevo</span>' };
+  const pinta = () => {
+    $('gm-cuerpo').innerHTML = `
+      <p class="ayuda">El descanso <b>avanza 1 día</b> respecto al mes anterior, salvo los marcados como <b>fijo</b>. Ajusta lo que quieras y dale a <b>Generar</b>. Nunca se pisan vacaciones, permisos, descansos médicos ni ausencias ya puestos.</p>
+      <div class="tablawrap"><table class="t gm">
+        <tr><th>Trabajador</th><th>Descanso</th><th title="El día de descanso no rota">Fijo</th>${DOW.slice(1).map(d => `<th style="text-align:center">${d}</th>`).join('')}<th></th></tr>
+        ${filas.map((r, i) => `<tr>
+          <td><b>${esc(r.t.nombre_corto)}</b><div class="cod">${esc(AREA_TXT[r.t.area] || '')}</div></td>
+          <td><select data-gd="${i}" style="width:auto">${['', 1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${r.descanso === d || (!d && !r.descanso) ? 'selected' : ''}>${d ? DOW[d] : '—'}</option>`).join('')}</select></td>
+          <td style="text-align:center"><input type="checkbox" data-gf="${i}" ${r.fijo ? 'checked' : ''} style="width:auto"></td>
+          ${[1, 2, 3, 4, 5, 6, 7].map(w => r.descanso === w ? `<td style="text-align:center"><span class="tag ok">${esc(cD)}</span></td>`
+            : `<td><select data-gt="${i}|${w}" style="width:auto;padding:4px">${trab.map(x => `<option ${r.turnos[w] === x.codigo ? 'selected' : ''}>${esc(x.codigo)}</option>`).join('')}</select></td>`).join('')}
+          <td>${ORIG[r.origen]}</td></tr>`).join('')}
+      </table></div>
+      <label class="cod" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="gm-sobre" style="width:auto"> Reemplazar también los días que ya tienen turno o descanso (por ejemplo, si lo vuelves a generar)</label>
+      <div class="error" id="gm-err"></div>
+      <div class="pie"><span class="esp"></span><button class="btn gris" id="gm-no">Cancelar</button><button class="btn" id="gm-ok">Generar horario</button></div>`;
+    $('gm-no').onclick = cerrarModal;
+    $('gm-cuerpo').onchange = e => {
+      const d = e.target.dataset;
+      if (d.gd) { filas[d.gd].descanso = Number(e.target.value) || null; pinta(); }
+      if (d.gf) filas[d.gf].fijo = e.target.checked;
+      if (d.gt) { const [i, w] = d.gt.split('|'); filas[i].turnos[w] = e.target.value; }
+    };
+    $('gm-ok').onclick = () => generarMes(mes, filas, existentes, $('gm-sobre').checked);
+  };
+  pinta();
+}
+async function generarMes(mes, filas, existentes, sobre) {
+  const { desde, hasta } = rangoMesSemanas(mes), cD = codDescanso(), ahora = new Date().toISOString();
+  const sinDesc = filas.filter(r => !r.descanso).map(r => r.t.nombre_corto);
+  if (sinDesc.length && !confirm(`${sinDesc.join(', ')} no tiene${sinDesc.length > 1 ? 'n' : ''} día de descanso. ¿Generar igual?`)) return;
+  const lista = []; let saltados = 0, protegidos = 0;
+  filas.forEach(r => {
+    for (let d = new Date(desde); d <= hasta; d = masDias(d, 1)) {
+      const f = iso(d), k = r.t.id + '|' + f, ya = existentes[k];
+      if (r.t.fecha_ingreso && f < r.t.fecha_ingreso) continue;
+      if (r.t.fecha_cese && f > r.t.fecha_cese) continue;
+      if (ya && TIPOS_FIJOS.includes(turnoDe(ya)?.tipo)) { protegidos++; continue; }
+      if (ya && !sobre) { saltados++; continue; }
+      const w = dowDe(d), c = r.descanso === w ? cD : r.turnos[w];
+      if (c && c !== ya) lista.push({ trabajador_id: r.t.id, fecha: f, turno: c, actualizado_en: ahora });
+    }
+  });
+  $('gm-ok').disabled = true; $('gm-err').textContent = '';
+  try {
+    const planes = filas.map(r => ({ trabajador_id: r.t.id, mes: mes + '-01', descanso_dow: r.descanso, turnos: r.turnos, actualizado_en: ahora }));
+    let x = await sb.from('rh_plan_mes').upsert(planes, { onConflict: 'trabajador_id,mes' }); if (x.error) throw x.error;
+    for (const r of filas.filter(r => r.fijo !== !!r.t.descanso_fijo)) { x = await sb.from('trabajadores').update({ descanso_fijo: r.fijo }).eq('id', r.t.id); if (x.error) throw x.error; r.t.descanso_fijo = r.fijo; }
+    for (let i = 0; i < lista.length; i += 500) { x = await sb.from('horario_dias').upsert(lista.slice(i, i + 500), { onConflict: 'trabajador_id,fecha' }); if (x.error) throw x.error; }
+  } catch (e) { $('gm-ok').disabled = false; return $('gm-err').textContent = /rh_plan_mes|descanso_fijo/.test(e.message || '') ? 'Falta correr rh_3_portal_solicitudes.sql en Supabase.' : errTxt(e); }
+  cerrarModal();
+  alert(`✓ Horario de ${MESES[Number(mes.slice(5)) - 1]} generado: ${lista.length} días pintados.` + (saltados ? `\n${saltados} día(s) ya tenían turno y no se cambiaron.` : '') + (protegidos ? `\n${protegidos} día(s) con vacaciones, permiso, descanso médico o ausencia se respetaron.` : ''));
+  st.hor.lunes = new Date(desde); tabHor();
+}
+
+// ===================== CLAVE DEL PORTAL (kadima.pe/mi) =====================
+function bloqueClavesPortal() {
+  const act = st.trab.filter(t => t.activo);
+  return `<div class="bloque"><div class="barra-acc"><div><h3>Clave del portal del trabajador</h3>
+      <p class="ayuda" style="margin:0">Con su <b>código</b> y esta <b>clave de 4 dígitos</b> cada uno entra a <b>kadima.pe/mi</b> para ver su horario y pedir intercambios, permisos o adelantos. Es distinta al PIN de las apps.</p></div>
+      <span class="esp"></span><button class="btn sec peq" id="b-link-mi">🔗 Copiar link del portal</button></div>
+    <div class="tablawrap"><table class="t"><tr><th>Trabajador</th><th>Código</th><th>Clave del portal</th><th></th></tr>
+      ${act.map(t => `<tr><td><b>${esc(t.nombre_corto)}</b></td><td class="cod">${esc(t.codigo)}</td>
+        <td>${t.portal_pin_en ? `<span class="tag ok">✓ Tiene clave</span> <span class="cod">desde ${fechaTxt(String(t.portal_pin_en).slice(0, 10))}</span>` : '<span class="tag med">Sin clave</span>'}</td>
+        <td class="n"><button class="btn ${t.portal_pin_en ? 'gris' : ''} peq" data-cpin="${t.id}">${t.portal_pin_en ? 'Cambiar clave' : '+ Crear clave'}</button>
+          ${t.portal_pin_en ? `<button class="btn gris peq" data-qpin="${t.id}">Quitar</button>` : ''}</td></tr>`).join('')}
+    </table></div></div>`;
+}
+function clavePortal(t) {
+  const azar = () => { const malos = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '0123']); let p; do { p = String(Math.floor(Math.random() * 10000)).padStart(4, '0'); } while (malos.has(p)); return p; };
+  abrirModal(`<div class="cab"><h3>Clave del portal · ${esc(t.nombre_corto)}</h3><button class="cerrar" id="cp-x">×</button></div>
+    <p class="ayuda">Código: <b>${esc(t.codigo)}</b>. Anota la clave y entrégasela: por seguridad no se vuelve a mostrar (si la olvida, le creas otra).</p>
+    <div class="form"><label>Clave (4 dígitos) <input id="cp-p" class="pin" value="${azar()}" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+      <label style="justify-content:flex-end"><button class="btn gris" id="cp-azar" type="button">🎲 Generar otra</button></label></div>
+    <div class="error" id="cp-err"></div>
+    <div class="pie"><span class="esp"></span><button class="btn gris" id="cp-no">Cancelar</button><button class="btn" id="cp-ok">Guardar clave</button></div>`);
+  $('cp-x').onclick = $('cp-no').onclick = cerrarModal;
+  $('cp-azar').onclick = () => $('cp-p').value = azar();
+  $('cp-ok').onclick = async () => {
+    const p = $('cp-p').value.trim();
+    if (!/^\d{4}$/.test(p)) return $('cp-err').textContent = 'La clave debe tener 4 números.';
+    $('cp-ok').disabled = true;
+    const r = await sb.rpc('rh_set_pin_portal', { p_trabajador: t.id, p_pin: p });
+    $('cp-ok').disabled = false;
+    if (r.error) return $('cp-err').textContent = /rh_set_pin_portal/.test(r.error.message) ? 'Falta correr rh_3_portal_solicitudes.sql en Supabase.' : errTxt(r.error);
+    t.portal_pin_en = new Date().toISOString();
+    const msj = `Hola ${t.nombre_corto} 👋 Este es tu acceso al portal de Kadima, donde ves tu horario y pides intercambios, permisos o adelantos:\n${URL_PORTAL}\nCódigo: ${t.codigo}\nClave: ${p}\nNo compartas tu clave.`;
+    $('modal-caja').innerHTML = `<div class="cab"><h3>✓ Clave guardada</h3><button class="cerrar" id="cp-x2">×</button></div>
+      <div class="nota" style="font-size:15px">${esc(t.nombre_corto)} · Código <b>${esc(t.codigo)}</b> · Clave <b class="pin">${p}</b></div>
+      <div class="pie"><span class="esp"></span><button class="btn gris" id="cp-copy">📋 Copiar mensaje</button><button class="btn" id="cp-fin">Listo</button></div>`;
+    $('cp-x2').onclick = $('cp-fin').onclick = () => { cerrarModal(); tabAcc(); };
+    $('cp-copy').onclick = async () => { try { await navigator.clipboard.writeText(msj); toast('✓ Mensaje copiado'); } catch (e) { prompt('Copia el mensaje:', msj); } };
+  };
+}
+async function quitarClavePortal(t) {
+  if (!confirm(`¿Quitar la clave del portal de ${t.nombre_corto}? Ya no podrá entrar a kadima.pe/mi hasta que le crees otra.`)) return;
+  const r = await sb.rpc('rh_set_pin_portal', { p_trabajador: t.id, p_pin: null });
+  if (r.error) return alert(errTxt(r.error));
+  t.portal_pin_en = null; tabAcc();
+}
+
+// ===================== SOLICITUDES =====================
+const SOL_TIPO = { intercambio: '🔁 Intercambio', permiso: '🚪 Permiso', adelanto: '💵 Adelanto de sueldo' };
+const SOL_EST = { pendiente_companera: ['med', 'Esperando a la compañera'], pendiente_admin: ['mal', 'Por aprobar'], aprobada: ['ok', 'Aprobada'], rechazada: ['', 'Rechazada'], cancelada: ['', 'Cancelada'] };
+const solCod = s => 'S-' + String(s.id).padStart(4, '0');
+const fechaCorta = f => { const d = deIso(f); return `${DIAS[(d.getDay() + 6) % 7]} ${d.getDate()}/${pad(d.getMonth() + 1)}`; };
+st.sol = { lista: [], dias: {}, correo: '' };
+async function contarSolicitudes() {
+  const r = await sb.from('rh_solicitudes').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente_admin');
+  const n = r.error ? 0 : r.count || 0, b = $('tabs').querySelector('[data-tab="sol"]');
+  if (b) b.innerHTML = 'Solicitudes' + (n ? ` <span class="tag mal" style="margin-left:4px">${n}</span>` : '');
+}
+async function tabSol() {
+  $('main').innerHTML = '<div class="cargando">Cargando solicitudes…</div>';
+  const [r, a] = await Promise.all([
+    sb.from('rh_solicitudes').select('*').order('creado_en', { ascending: false }).limit(150),
+    sb.from('rh_ajustes').select('valor').eq('clave', 'correo_avisos').maybeSingle(),
+  ]);
+  if (r.error) { $('main').innerHTML = `<div class="bloque error">${esc(/rh_solicitudes/.test(r.error.message) ? 'Falta correr rh_3_portal_solicitudes.sql en Supabase.' : errTxt(r.error))}</div>`; return; }
+  st.sol.lista = r.data || []; st.sol.correo = a.data?.valor || '';
+  // horario actual de los días de los intercambios pendientes (para ver cómo queda)
+  const pend = st.sol.lista.filter(s => s.tipo === 'intercambio' && s.estado.startsWith('pendiente'));
+  st.sol.dias = {};
+  if (pend.length) {
+    const fs = [...new Set(pend.flatMap(s => s.fechas))], ids = [...new Set(pend.flatMap(s => [s.trabajador_id, s.companera_id]))];
+    const h = await sb.from('horario_dias').select('trabajador_id,fecha,turno').in('fecha', fs).in('trabajador_id', ids);
+    (h.data || []).forEach(x => st.sol.dias[x.trabajador_id + '|' + x.fecha] = x.turno);
+  }
+  pintarSol(); contarSolicitudes();
+}
+function chipT(c) { const t = c && turnoDe(c); return c ? `<span class="tag" style="background:${esc(t?.color || '#888')};color:#fff">${esc(c)}</span>` : '<span class="tag">—</span>'; }
+function tarjetaSol(s) {
+  const [cls, txt] = SOL_EST[s.estado] || ['', s.estado];
+  let det = '';
+  if (s.tipo === 'intercambio') {
+    const A = nomT(s.trabajador_id), B = nomT(s.companera_id), aplicado = s.estado === 'aprobada' && s.detalle?.antes;
+    det = `<table class="t" style="margin-top:6px;max-width:520px"><tr><th>Día</th><th>${esc(A)}</th><th>${esc(B)}</th></tr>
+      ${s.fechas.map(f => { const x = aplicado ? s.detalle.antes.find(y => y.f === f) || {} : { yo: st.sol.dias[s.trabajador_id + '|' + f], ella: st.sol.dias[s.companera_id + '|' + f] };
+        return `<tr><td>${fechaCorta(f)}</td><td>${chipT(x.yo)} → ${chipT(x.ella)}</td><td>${chipT(x.ella)} → ${chipT(x.yo)}</td></tr>`; }).join('')}</table>`;
+  } else if (s.tipo === 'permiso') {
+    det = `<div style="margin-top:4px">${s.fechas.map(fechaCorta).join(', ')} · ${s.dia_completo ? 'día completo' : `${Number(s.horas)} hora(s)`}${s.detalle?.con_goce != null ? ` · <b>${s.detalle.con_goce ? 'con goce' : 'sin goce'}</b>` : ''}</div>`;
+  } else det = `<div style="margin-top:4px;font-size:18px"><b>${S(s.monto)}</b></div>`;
+  const aviso = s.estado === 'pendiente_admin' ? (s.aviso_enviado_en ? `<span class="cod">📧 aviso enviado ${new Date(s.aviso_enviado_en).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>`
+    : `<span class="cod">📧 ${s.aviso_error ? '⚠️ aviso no enviado' : 'aviso pendiente'}</span> <button class="btn gris peq" data-reav="${s.id}">Enviar aviso</button>`) : '';
+  const btns = s.estado !== 'pendiente_admin' ? '' : s.tipo === 'permiso'
+    ? `<button class="btn peq" data-apr="${s.id}" data-goce="1">✓ Aprobar con goce</button><button class="btn peq" data-apr="${s.id}" data-goce="0">✓ Aprobar sin goce</button><button class="btn gris peq" data-rec="${s.id}">✕ Rechazar</button>`
+    : `<button class="btn peq" data-apr="${s.id}">✓ Aprobar</button><button class="btn gris peq" data-rec="${s.id}">✕ Rechazar</button>`;
+  return `<div class="bloque" style="margin-bottom:10px;padding:12px 14px">
+    <div class="barra-acc" style="margin:0"><b>${SOL_TIPO[s.tipo]}</b><span class="cod">${solCod(s)}</span><span class="tag ${cls}">${txt}</span><span class="esp"></span>
+      <span class="cod">${new Date(s.creado_en).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>
+    <div style="margin-top:4px"><b>${esc(nomT(s.trabajador_id))}</b>${s.companera_id ? ` ↔ <b>${esc(nomT(s.companera_id))}</b>` : ''}</div>
+    ${det}
+    ${s.motivo ? `<div class="cod" style="margin-top:4px">Motivo: ${esc(s.motivo)}</div>` : ''}
+    ${s.estado === 'rechazada' ? `<div class="cod">Rechazada por ${s.rechazo_por === 'companera' ? 'la compañera' : 'administración'}${s.nota_admin ? ': ' + esc(s.nota_admin) : ''}</div>` : s.nota_admin ? `<div class="cod">Nota: ${esc(s.nota_admin)}</div>` : ''}
+    ${s.estado === 'aprobada' ? `<div class="cod">${s.tipo === 'intercambio' ? 'El cambio ya está en el horario.' : s.tipo === 'permiso' ? 'Registrado en el horario y en Novedades.' : 'Registrado como adelanto en Novedades.'}</div>` : ''}
+    ${btns || aviso ? `<div class="pie" style="margin-top:10px;padding-top:10px">${aviso}<span class="esp"></span>${btns}</div>` : ''}
+  </div>`;
+}
+function pintarSol() {
+  const L = st.sol.lista, porAprobar = L.filter(s => s.estado === 'pendiente_admin'), esperando = L.filter(s => s.estado === 'pendiente_companera'), hist = L.filter(s => !s.estado.startsWith('pendiente')).slice(0, 60);
+  $('main').innerHTML = `
+    <div class="bloque"><div class="barra-acc"><div><h3>Solicitudes del equipo</h3><p class="ayuda" style="margin:0">Llegan desde <b>kadima.pe/mi</b>. Los intercambios primero los acepta la compañera y luego tú. Al aprobar, el cambio se aplica solo en el horario y, si corresponde, en Novedades (planilla).</p></div>
+      <span class="esp"></span><button class="btn gris peq" id="s-rec">↻ Actualizar</button></div>
+      <div class="barra-acc" style="margin-top:8px"><label class="cod" style="display:flex;gap:6px;align-items:center">📧 Avisos al correo <input id="s-correo" type="email" value="${esc(st.sol.correo)}" placeholder="tucorreo@kadima.pe" style="width:260px"></label><button class="btn sec peq" id="s-correo-ok">Guardar</button></div></div>
+    <h3 style="margin:14px 2px 8px">Por aprobar (${porAprobar.length})</h3>
+    ${porAprobar.map(tarjetaSol).join('') || '<div class="bloque vacio">No hay solicitudes por aprobar. 🎉</div>'}
+    ${esperando.length ? `<h3 style="margin:14px 2px 8px">Esperando respuesta de la compañera (${esperando.length})</h3>${esperando.map(tarjetaSol).join('')}` : ''}
+    ${hist.length ? `<details class="bloque"><summary style="cursor:pointer;font-weight:700">Historial (${hist.length})</summary><div style="margin-top:10px">${hist.map(tarjetaSol).join('')}</div></details>` : ''}`;
+  $('s-rec').onclick = tabSol;
+  $('s-correo-ok').onclick = async () => {
+    const v = $('s-correo').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return alert('Escribe un correo válido.');
+    const r = await sb.from('rh_ajustes').upsert({ clave: 'correo_avisos', valor: v }, { onConflict: 'clave' });
+    if (r.error) return alert(errTxt(r.error));
+    st.sol.correo = v; toast('✓ Los avisos llegarán a ' + v);
+  };
+  $('main').onclick = async e => {
+    const ap = e.target.closest('[data-apr]'), re = e.target.closest('[data-rec]'), av = e.target.closest('[data-reav]');
+    if (av) { av.disabled = true; const r = await enviarAvisoSol(Number(av.dataset.reav)); toast(r ? '✓ Aviso enviado' : '⚠️ No se pudo enviar el aviso'); return tabSol(); }
+    if (!ap && !re) return;
+    const s = st.sol.lista.find(x => x.id === Number((ap || re).dataset.apr || (ap || re).dataset.rec));
+    let nota = null;
+    if (re) { nota = prompt(`¿Rechazar ${solCod(s)} de ${nomT(s.trabajador_id)}? Puedes escribir el motivo (opcional):`, ''); if (nota === null) return; }
+    else if (!confirm(`¿Aprobar ${solCod(s)} · ${SOL_TIPO[s.tipo]} de ${nomT(s.trabajador_id)}${s.tipo === 'permiso' ? (ap.dataset.goce === '1' ? ' CON goce de haber' : ' SIN goce de haber') : ''}?`)) return;
+    (ap || re).disabled = true;
+    const r = await sb.rpc('rh_resolver_solicitud', { p_id: s.id, p_aprobar: !!ap, p_nota: nota, p_con_goce: ap ? ap.dataset.goce === '1' : false });
+    if (r.error) { alert(errTxt(r.error)); return tabSol(); }
+    toast(ap ? '✓ Aprobada y aplicada' : 'Solicitud rechazada'); tabSol();
+  };
+}
+async function enviarAvisoSol(id) {
+  try { const { data, error } = await sb.functions.invoke('rh-aviso', { body: { id } }); return !error && data && data.ok; } catch (e) { return false; }
 }
 
 // ===================== PLANILLA: cálculo (mensual, gratificación, CTS) =====================
