@@ -690,7 +690,8 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
     <div id="p-aviso-conf" class="oculto" style="background:#fff7e0;border:1px solid #f0d58a;border-radius:10px;padding:8px 10px;font-size:13px;margin-top:8px">⏳ Este pedido aún <b>no está confirmado</b>. Se confirma y pasa a la Central apenas se cobra <b>cualquier adelanto</b>. Si cierras sin emitir, queda como cotización.</div>
     <div id="p-form" style="margin-top:12px">
       <label>Comprobante</label>
-      <div class="seg" id="p-docs" style="margin-bottom:10px"><button data-d="nota_venta">Nota de venta</button><button data-d="boleta" class="activa">Boleta</button><button data-d="factura">Factura</button></div>
+      <div class="seg" id="p-docs" style="margin-bottom:10px"><button data-d="nota_venta">Nota de venta</button><button data-d="boleta" class="activa">Boleta</button><button data-d="factura">Factura</button><button data-d="rpe" class="oculto" title="Solo pedidos tomados antes del 21/12 9:00">🟠 Cobrado en restaurant.pe</button></div>
+      <div id="p-rpe-w" class="oculto" style="background:#fff3e6;border:1px solid #f3c99a;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:13px">🟠 <b>Cobrado en restaurant.pe:</b> solo se registra el pago en el pedido. <b>No se emite nada a Nubefact</b> (el comprobante ya salió en restaurant.pe).<div style="margin-top:6px"><label style="margin:0">Fecha y hora del cobro en restaurant.pe</label><input id="p-rpe-f" type="datetime-local"></div></div>
       <label>Cobro</label>
       <div class="seg" id="p-tipos" style="margin-bottom:10px"><button data-t="adelanto" class="activa">Adelanto</button><button data-t="saldo">Saldo</button><button data-t="total">Pago total</button></div>
       <div id="p-canje" class="oculto" style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:13px"></div>
@@ -735,6 +736,9 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 const SUPABASE_URL = 'https://odhcnrjbmydjghafichc.supabase.co';
 // % mínimo del total pagado para confirmar un pedido (0 = cualquier adelanto confirma; 0.30 = 30%)
 const PCT_CONFIRMAR = 0;
+// pase a producción: los pedidos tomados antes de este momento pueden registrar cobros hechos en restaurant.pe (sin Nubefact)
+const CORTE_RPE = new Date('2026-12-21T09:00:00-05:00');
+const puedeRpe = p => !!p && !!p.creado_en && new Date(p.creado_en) < CORTE_RPE;
 const SUPABASE_KEY = 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'kadima-pedidos-auth' } });
 // cuentas que pueden entrar a esta app
@@ -1682,7 +1686,9 @@ async function abrirPago(id, opts = {}) {
   const conPago = k.pagado > 0.009;
   [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', conPago && b.dataset.t !== 'saldo'));
   elegirTipo(conPago ? 'saldo' : 'adelanto');
-  elegirDoc((ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
+  $('p-rpe-f').value = '';
+  // antes del corte todo se cobra en restaurant.pe: se propone registrar el cobro sin emitir
+  elegirDoc(puedeRpe(ped) && new Date() < CORTE_RPE ? 'rpe' : (ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
   $('m-pago').classList.remove('oculto');
 }
 // pedido ya pagado completo: solo se ven sus comprobantes (sin el formulario para emitir otro)
@@ -1714,12 +1720,12 @@ function pintarCobro() {
       ${v.estado === 'anulada' ? `<span class="anul">${v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' ? 'ANULADA · canjeada' : 'ANULADA'}</span>` : v.tipo_doc !== 'nota_venta' ? `<span class="estado-sunat ${v.estado_sunat}">${v.estado_sunat}</span>` : ''}
       ${v.estado === 'emitida' ? `<span class="der">${['pendiente', 'rechazado'].includes(v.estado_sunat) ? `<button data-vre="${v.id}" title="Reenviar a SUNAT">🔁 Reenviar</button>` : ''}<button data-vpdf="${v.id}">📄 PDF</button><button data-vwa="${v.id}">${c.listos[v.id] ? '💬 Enviar' : '💬 WhatsApp'}</button><button data-van="${v.id}" title="Anular este comprobante" style="color:var(--mal)">✕ Anular</button></span>` : ''}
       ${c.anulando === v.id ? cajaAnular(v) : ''}</div>`).join('') +
-    c.manual.map(x => `<div class="comp"><span class="nm">Pago sin comprobante</span><span>${x.tipo} · ${x.metodo} · ${S(x.monto)}</span></div>`).join('')
+    c.manual.map(x => `<div class="comp"><span class="nm">${x.cobrado_rpe ? '🟠 Cobrado en restaurant.pe' : 'Pago sin comprobante'}</span><span>${x.tipo} · ${x.metodo} · ${S(x.monto)}</span></div>`).join('')
     : '';
 }
 // regla Kadima: adelanto -> nota de venta interna; saldo/total -> boleta o factura (por el total si hubo adelanto con nota)
 const nvAdelantos = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' && Number(v.total) > 0);
-const enCanje = () => { const c = st.cobro; return !!c && c.tipo !== 'adelanto' && c.doc !== 'nota_venta' && nvAdelantos(c).length > 0; };
+const enCanje = () => { const c = st.cobro; return !!c && c.tipo !== 'adelanto' && c.doc !== 'nota_venta' && c.doc !== 'rpe' && nvAdelantos(c).length > 0; };
 const nvTxt = v => `${v.serie}-${String(v.numero).padStart(8, '0')}`;
 // notas de venta de adelanto que siguen emitidas aunque ya existe una boleta/factura válida por el total del pedido (la que las reemplaza)
 function notasYaCanjeadas(ped, ventas) {
@@ -1734,15 +1740,22 @@ function notasYaCanjeadas(ped, ventas) {
 // 'separados' = boleta/factura por el adelanto y otra por el saldo
 const esUnico = () => st.cobro?.ped?.comprobante_modo === 'unico';
 function elegirDoc(d) {
-  const nvAdel = st.cobro.tipo === 'adelanto' && esUnico();
-  if (nvAdel) d = 'nota_venta';
+  const nvAdel = st.cobro.tipo === 'adelanto' && esUnico(), rpeOk = puedeRpe(st.cobro.ped);
+  if (d === 'rpe' && !rpeOk) d = 'boleta';
+  if (nvAdel && d !== 'rpe') d = 'nota_venta';
   else if (d === 'nota_venta') d = ($('p-docnum').value.trim().length === 11 ? 'factura' : 'boleta');
   st.cobro.doc = d; [...$('p-docs').children].forEach(b => {
     b.classList.toggle('activa', b.dataset.d === d);
+    if (b.dataset.d === 'rpe') { b.classList.toggle('oculto', !rpeOk); return; }
     const bloq = nvAdel ? b.dataset.d !== 'nota_venta' : b.dataset.d === 'nota_venta';
     b.disabled = bloq; b.style.opacity = bloq ? '.35' : ''; b.title = bloq ? (nvAdel ? 'Pedido con un solo comprobante al final: el adelanto va con nota de venta' : 'Va con boleta o factura') : '';
   });
+  const rpe = d === 'rpe';
+  $('p-rpe-w').classList.toggle('oculto', !rpe);
+  if (rpe && !$('p-rpe-f').value) { const t = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); $('p-rpe-f').value = t.toISOString().slice(0, 16); }
+  [$('p-docnum'), $('p-nombre')].forEach(i => i.closest('.fila').classList.toggle('oculto', rpe));
   aplicarCanje();
+  if (rpe) $('p-canje').classList.add('oculto');
   $('p-doc-l').textContent = d === 'factura' ? 'RUC' : 'DNI (opcional)';
   $('p-nom-l').textContent = d === 'factura' ? 'Razón social' : 'Nombre';
   $('p-ret-w').classList.toggle('oculto', d !== 'factura');
@@ -1812,7 +1825,8 @@ function montosCobro() {
 }
 function calcCobro() {
   const x = montosCobro();
-  if (!(st.cobro && st.cobro.emitiendo)) $('p-ok').textContent = x.nv ? `Emitir ${CORTO[st.cobro.doc] || 'comprobante'} por ${S(x.total)} · cobrar ahora ${S(x.neto)}` : 'Emitir comprobante';
+  if (!(st.cobro && st.cobro.emitiendo) && st.cobro && st.cobro.doc === 'rpe') $('p-ok').textContent = `Registrar pago de ${S(x.total)} (cobrado en restaurant.pe)`;
+  else if (!(st.cobro && st.cobro.emitiendo)) $('p-ok').textContent = x.nv ? `Emitir ${CORTO[st.cobro.doc] || 'comprobante'} por ${S(x.total)} · cobrar ahora ${S(x.neto)}` : 'Emitir comprobante';
   $('p-calc').innerHTML = `${x.ant ? `<span>Total del pedido</span><b>${S(x.m + x.d)}</b><span>Menos adelanto (regularizado)</span><b>− ${S(x.ant)}</b>` : ''}<span>${x.ant ? 'A pagar ahora' : 'Total del comprobante'}</span><b class="g">${S(x.total)}</b>${x.nv ? `<span>Menos adelanto (nota de venta)</span><b>− ${S(x.nv)}</b><span>A cobrar ahora</span><b class="g">${S(x.cobrar)}</b>` : ''}${x.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(x.ret)}</b><span>Neto a cobrar</span><b class="g">${S(x.neto)}</b>` : ''}`;
 }
 $('p-reg').onchange = () => {
@@ -1881,6 +1895,7 @@ async function emitirCobro() {
   c.ventas = fv.data || []; c.manual = fm.data || [];
   if (c.ventas.length + c.manual.length !== antes) { pintarCobro(); return err('⚠️ Este pedido tiene un pago nuevo que no estaba en pantalla. Revisa el saldo actualizado antes de emitir.'); }
   const x = montosCobro();
+  if (c.doc === 'rpe') return registrarRpe(c, p, x, err);
   if (!st.emi || !st.emi.disp) return err('No encuentro el equipo de caja con sus series.');
   if (!st.emi.caja) return err('No encuentro la Caja Digital (caja virtual).');
   if (!st.emi.sv900 || (x.d > 0 && !st.emi.sv901)) return err('Faltan los conceptos SV-900 / SV-901 en productos.');
@@ -1921,7 +1936,16 @@ async function emitirCobro() {
       if (an.error) an = await sb.rpc('canjear_notas_pedido', { p_ids: nvIds });   // un reintento
       if (an.error) alert('⚠️ Comprobante emitido, pero NO se pudo anular la nota de venta del adelanto' + (/canjear_notas_pedido/.test(an.error.message) ? ': falta correr 54_canje_notas.sql en Supabase.' : ': ' + errTxt(an.error)) + '\n\nEl pedido mostrará pagado de más hasta que se anule. Vuelve a abrir el cobro del pedido para reintentar.');
     }
-    const pagadoAhora = r2(k.pagado + x.cobrar), llega50 = k.total > 0 && pagadoAhora > 0.009 && pagadoAhora >= r2(k.total * PCT_CONFIRMAR) - 0.01;
+    await confirmarSiAlcanza(c, p, k, x.cobrar, 'El comprobante se emitió');
+    let sunat = null;
+    if (c.doc !== 'nota_venta') { $('p-ok').textContent = 'Enviando a SUNAT…'; sunat = await enviarSunat(data.venta_id); }
+    // guardar el DNI/RUC en el pedido para la próxima vez
+    if (doc && doc !== (p.cliente_doc || '')) await sb.from('pedidos_encargo').update({ cliente_doc: doc }).eq('id', p.id);
+    await mostrarEmitido(data.venta_id, sunat);
+  } catch (e) { err(errTxt(e)); }
+}
+async function confirmarSiAlcanza(c, p, k, cobrado, queHizo) {
+    const pagadoAhora = r2(k.pagado + cobrado), llega50 = k.total > 0 && pagadoAhora > 0.009 && pagadoAhora >= r2(k.total * PCT_CONFIRMAR) - 0.01;
     if ((c.confirmar || p.estado === 'cotizado') && !c.confirmado && !llega50) toast(`Adelanto menor al ${Math.round(PCT_CONFIRMAR * 100)}% (${S(pagadoAhora)} de ${S(k.total)}): el pedido sigue como cotización. Se confirma al llegar a ${S(r2(k.total * PCT_CONFIRMAR))}.`);
     if ((c.confirmar || p.estado === 'cotizado') && !c.confirmado && llega50) {
       // se verifica en la base que de verdad quedó confirmado (antes, si no se actualizaba ninguna fila, igual decía "confirmado")
@@ -1929,14 +1953,34 @@ async function emitirCobro() {
       let ok = !u.error && (u.data || []).length > 0, est = 'confirmado';
       if (!u.error && !ok) { const r = await sb.from('pedidos_encargo').select('estado').eq('id', p.id).single(); est = r.data?.estado; ok = !!est && est !== 'cotizado' && est !== 'anulado'; }
       if (ok) { c.confirmado = true; c.confirmar = false; p.estado = est; $('p-aviso-conf').classList.add('oculto'); toast(`✅ Pedido ${p.codigo} confirmado: ya aparece en la Central`); }
-      else alert(`⚠️ El comprobante se emitió, pero el pedido ${p.codigo} NO quedó confirmado${u.error ? ': ' + errTxt(u.error) : ''}.\n\nNo aparecerá en la Central ni en el calendario. Avísale a Diego.`);
+      else alert(`⚠️ ${queHizo}, pero el pedido ${p.codigo} NO quedó confirmado${u.error ? ': ' + errTxt(u.error) : ''}.\n\nNo aparecerá en la Central ni en el calendario. Avísale a Diego.`);
     }
-    let sunat = null;
-    if (c.doc !== 'nota_venta') { $('p-ok').textContent = 'Enviando a SUNAT…'; sunat = await enviarSunat(data.venta_id); }
-    // guardar el DNI/RUC en el pedido para la próxima vez
-    if (doc && doc !== (p.cliente_doc || '')) await sb.from('pedidos_encargo').update({ cliente_doc: doc }).eq('id', p.id);
-    await mostrarEmitido(data.venta_id, sunat);
-  } catch (e) { err(errTxt(e)); }
+}
+// pedidos tomados antes del pase a producción: el cobro ya se boleteó en restaurant.pe, aquí solo se registra (sin Nubefact)
+async function registrarRpe(c, p, x, err) {
+  if (!puedeRpe(p)) return err('Este pedido se tomó después del 21/12 9:00: se cobra con boleta o factura.');
+  if (!(x.total > 0)) return err('Ingresa el monto cobrado en restaurant.pe.');
+  const k = cuentasCobro();
+  if (x.total > k.saldo + 0.01) return err(k.saldo > 0.009 ? `El monto (${S(x.total)}) es mayor al saldo pendiente (${S(k.saldo)}).` : 'Este pedido ya está pagado: no hay saldo por cobrar.');
+  const f = $('p-rpe-f').value; if (!f) return err('Indica la fecha y hora del cobro en restaurant.pe.');
+  const cuando = new Date(f);
+  if (cuando > new Date(Date.now() + 5 * 60000)) return err('La fecha del cobro no puede ser futura.');
+  const op = $('p-op').value.trim();
+  const { error } = await sb.from('pedidos_encargo_pagos').insert({
+    pedido_id: p.id, tipo: c.tipo, metodo: $('p-metodo').value, monto: x.total,
+    operacion: 'Cobrado en restaurant.pe' + (op ? ' · op. ' + op : ''), creado_en: cuando.toISOString(),
+    registrado_por: st.usuario?.nombre || null, cobrado_rpe: true,
+  });
+  if (error) return err(/cobrado_rpe/.test(error.message) ? 'Falta correr 81_cobrado_restaurantpe.sql en Supabase.' : errTxt(error));
+  await confirmarSiAlcanza(c, p, k, x.total, 'El pago se registró');
+  const m = await sb.from('pedidos_encargo_pagos').select('*').eq('pedido_id', p.id).order('creado_en');
+  c.manual = m.data || c.manual;
+  toast(`✓ Pago de ${S(x.total)} registrado (cobrado en restaurant.pe)`);
+  $('p-op').value = '';
+  pintarCobro();
+  if (verSoloComprobantes()) return;
+  [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', b.dataset.t !== 'saldo'));
+  elegirTipo('saldo'); elegirDoc('rpe');
 }
 async function enviarSunat(ventaId) {
   try {
