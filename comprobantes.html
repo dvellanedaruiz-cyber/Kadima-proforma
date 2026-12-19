@@ -96,7 +96,8 @@ table.lista{width:100%;border-collapse:collapse;background:#fff;border-radius:12
     <label>Tipo<select id="f-tipo"><option value="">Todos</option><option value="boleta">Boleta</option><option value="factura">Factura</option><option value="nota_venta">Nota de venta</option></select></label>
     <label style="flex:1;min-width:200px">Buscar<input id="f-q" placeholder="Número (ej. 420), cliente o DNI/RUC"></label>
     <button class="btn" id="f-buscar">Buscar</button>
-    <button class="btn-sec" id="f-excel" style="padding:9px 14px" title="Mismo formato que el reporte de restaurant.pe">📥 Excel de ventas</button>
+    <button class="btn-sec" id="f-excel" style="padding:9px 14px" title="Una fila por producto (formato Ventas Mensual de restaurant.pe)">📥 Excel detallado</button>
+    <button class="btn-sec" id="f-excel-g" style="padding:9px 14px" title="Una fila por comprobante, con sus productos al costado (formato general de restaurant.pe)">📥 Excel general</button>
   </div>
   <div class="resumen" id="resumen"></div>
   <div class="tabla-wrap"><table class="lista"><thead><tr>
@@ -303,31 +304,64 @@ async function descargar(id) {
   $('lienzo').innerHTML = '';
 }
 
-// ===== Excel de ventas (formato restaurant.pe "Ventas Mensual") =====
-$('f-excel').onclick = async () => {
-  const d = $('f-desde').value, h = $('f-hasta').value, b = $('f-excel');
+// ===== Excel de ventas: detallado (una fila por producto) y general (una fila por comprobante) =====
+async function filasReporte(d, h) {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {     // Supabase entrega de 1000 en 1000
+    const { data, error } = await sb.from('v_reporte_ventas').select('*')
+      .gte('emitida_en', d + 'T00:00:00-05:00').lte('emitida_en', h + 'T23:59:59-05:00')
+      .order('emitida_en').order('venta_id').range(desde, desde + 999);
+    if (error) throw error;
+    filas.push(...data);
+    if (data.length < 1000) break;
+  }
+  if (!filas.length) throw new Error('No hay ventas en ese rango.');
+  return filas;
+}
+async function excelVentas(b, texto, armar) {
+  const d = $('f-desde').value, h = $('f-hasta').value;
   if (!d || !h) return $('a-error').textContent = 'Elige el rango de fechas.';
   $('a-error').textContent = ''; b.disabled = true; b.textContent = 'Preparando…';
   try {
-    const filas = [];
-    for (let desde = 0; ; desde += 1000) {     // Supabase entrega de 1000 en 1000
-      const { data, error } = await sb.from('v_reporte_ventas').select('*')
-        .gte('emitida_en', d + 'T00:00:00-05:00').lte('emitida_en', h + 'T23:59:59-05:00')
-        .order('emitida_en').order('venta_id').range(desde, desde + 999);
-      if (error) throw error;
-      filas.push(...data);
-      if (data.length < 1000) break;
-    }
-    if (!filas.length) throw new Error('No hay ventas en ese rango.');
-    const limpio = filas.map(({ venta_id, emitida_en, sede_id, ...r }) => r);
-    const ws = XLSX.utils.json_to_sheet(limpio);
-    ws['!cols'] = Object.keys(limpio[0]).map(k => ({ wch: Math.min(Math.max(k.length, 10), 40) }));
+    const { ws, nombre } = armar(await filasReporte(d, h), d, h);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-    const nombre = d.slice(0, 7) === h.slice(0, 7) && d.endsWith('-01') ? `${d.slice(0, 7)}_Ventas_Mensual.xlsx` : `Ventas_${d}_a_${h}.xlsx`;
     XLSX.writeFile(wb, nombre);
   } catch (e) { $('a-error').textContent = e.message || String(e); }
-  b.disabled = false; b.textContent = '📥 Excel de ventas';
-};
+  b.disabled = false; b.textContent = texto;
+}
+const mesCompleto = (d, h) => d.slice(0, 7) === h.slice(0, 7) && d.endsWith('-01');
+$('f-excel').onclick = () => excelVentas($('f-excel'), '📥 Excel detallado', (filas, d, h) => {
+  const limpio = filas.map(({ venta_id, emitida_en, sede_id, ...r }) => r);
+  const ws = XLSX.utils.json_to_sheet(limpio);
+  ws['!cols'] = Object.keys(limpio[0]).map(k => ({ wch: Math.min(Math.max(k.length, 10), 40) }));
+  return { ws, nombre: mesCompleto(d, h) ? `${d.slice(0, 7)}_Ventas_Mensual.xlsx` : `Ventas_${d}_a_${h}.xlsx` };
+});
+$('f-excel-g').onclick = () => excelVentas($('f-excel-g'), '📥 Excel general', (filas, d, h) => {
+  const n = v => Number(v) || 0, f2 = v => n(v).toFixed(2), r2 = v => Math.round(n(v) * 100) / 100;
+  // agrupar las líneas por comprobante (la cabecera viene en la primera línea)
+  const porVenta = new Map();
+  for (const r of filas) {
+    if (!porVenta.has(r.venta_id)) porVenta.set(r.venta_id, { cab: r, items: [] });
+    const g = porVenta.get(r.venta_id);
+    if (r['Total pagado'] != null && g.cab['Total pagado'] == null) g.cab = r;
+    if (r['Producto']) g.items.push(r);
+  }
+  const CAB = ['Fecha', 'Hora', 'Mesa', 'Caja', 'Turno', 'Cliente', 'DNI/RUC', 'Tipo Doc.', 'Serie Doc.', 'Num Doc.', 'Efectivo', 'Visa', 'Master Card', 'Otras',
+    'Total pagado', 'Venta (excl. Impuestos)', 'IGV', 'Venta (incl. Impuestos)', 'Descuento', 'Tipo descuento', 'Estado', 'Anulado por', 'Motivo', 'Contado/Crédito',
+    'Producto', 'Cantidad', 'Precio'];
+  let maxItems = 1;
+  const aoa = [...porVenta.values()].map(({ cab: c, items }) => {
+    maxItems = Math.max(maxItems, items.length);
+    const pagado = n(c['Total pagado']), ef = n(c['Efectivo']), vi = n(c['Visa']), mc = n(c['Mastercard']);
+    return [c['Fecha'], c['Hora'], c['Mesa'], c['Caja'], c['Turno'], c['Cliente'], c['DNI/RUC'], c['Tipo doc.'], c['Seri doc.'], c['Num. doc'],
+      ef, vi, mc, r2(pagado - ef - vi - mc), pagado, r2(c['Venta (excl. impuestos)']), r2(c['IGV 18%']), r2(c['Venta (incl. impuestos)']),
+      f2(c['Descuento en venta']), c['Tipo descuento'], c['Estado'] === 'Anulado' ? 'Anulada' : 'Activa', c['Anulado por'], c['Motivo'], c['Contado/Crédito'],
+      ...items.flatMap(i => [i['Producto'], n(i['Cantidad']), f2(i['Precio'])])];
+  });
+  const ws = XLSX.utils.aoa_to_sheet([[...CAB, ...Array((maxItems - 1) * 3).fill(null)], ...aoa]);
+  ws['!cols'] = [10, 9, 6, 9, 12, 26, 12, 12, 9, 10, 9, 8, 10, 8, 11, 11, 8, 11, 9, 10, 8, 12, 16, 12, ...Array(maxItems).fill([30, 8, 8]).flat()].map(w => ({ wch: w }));
+  return { ws, nombre: mesCompleto(d, h) ? `Ventas_${d.slice(0, 4)}${d.slice(5, 7)}.xlsx` : `Ventas_general_${d}_a_${h}.xlsx` };
+});
 
 // ===== Pestañas =====
 $('tabs').onclick = e => {
