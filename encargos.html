@@ -276,6 +276,36 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
 .selfh .gr span{font-size:11px;color:var(--gris);padding:3px 0}
 .selfh .gr button{height:34px;border:0;border-radius:8px;background:none;cursor:pointer;font-size:14px}
 .selfh .gr button:hover{background:var(--fondo)}.selfh .gr button.hoy{outline:1.5px solid var(--rojo)}.selfh .gr button.sel{background:var(--rojo);color:#fff}.selfh .gr button:disabled{color:#ccc;cursor:default;background:none}
+/* filtro por fecha (un día o rango) y vista calendario de la Central */
+.btn-fecha{background:var(--fondo);padding:7px 12px;font-weight:600;font-size:13px}
+.btn-fecha.activa{background:var(--rojo);color:#fff}
+.selfh .rap{flex-wrap:wrap}
+.selfh .tip{font-size:12px;color:var(--gris);text-align:center;margin:0 0 6px}
+.selfh.rango .gr button.rg{background:var(--rojo-s);color:var(--rojo);border-radius:0}
+.selfh.rango .gr button.ini{background:var(--rojo);color:#fff}
+.selfh .pie{display:flex;gap:6px;margin-top:8px}.selfh .pie button{flex:1;border:0;border-radius:8px;padding:7px;font-weight:700;cursor:pointer;background:var(--fondo)}
+.selfh .pie .ok{background:var(--rojo);color:#fff}
+.tablero.modo-cal{display:block}
+.cal-nav{display:flex;gap:6px;align-items:center}.cal-nav button{background:var(--fondo);padding:7px 12px;font-weight:700}.cal-nav b{margin-left:4px;font-size:15px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .dn{font-size:11px;font-weight:700;color:var(--gris);text-transform:uppercase;text-align:center;padding:2px 0}
+.cal .dia{background:#fff;border-radius:10px;padding:6px;min-height:112px;box-shadow:0 1px 3px rgba(0,0,0,.05);display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal.sem .dia{min-height:62vh}
+.cal .dia.fuera{opacity:.45}.cal .dia.hoy{outline:2px solid var(--rojo)}
+.cal .dh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gris);margin-bottom:2px}
+.cal .dh button{background:none;padding:2px 6px;font-weight:800;font-size:14px;color:var(--texto)}.cal .dh button:hover{background:var(--fondo)}
+.cal .dia.hoy .dh button{background:var(--rojo);color:#fff;border-radius:50%}
+.cal .dh .n{margin-left:auto;background:var(--fondo);border-radius:8px;padding:0 7px;font-weight:700;color:var(--texto)}
+.ev{display:block;width:100%;text-align:left;border-left:4px solid #bbb;background:var(--fondo);border-radius:6px;padding:4px 6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev:hover{filter:brightness(.95)}
+.ev small{display:block;white-space:normal;color:var(--gris);margin-top:2px}
+.cal.sem .ev{white-space:normal}
+.ev.por_validar{border-left-color:var(--yape)}.ev.confirmado{border-left-color:var(--azul)}.ev.en_produccion{border-left-color:var(--aviso)}.ev.listo{border-left-color:var(--ok)}.ev.entregado{opacity:.55}
+.cal .mas{background:none;color:var(--azul);font-weight:700;font-size:12px;text-align:left;padding:2px 4px}
+.cal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:40}
+.cal-det{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--fondo);z-index:41;overflow:auto;padding:48px 12px 12px;box-shadow:-6px 0 24px rgba(0,0,0,.2)}
+.cal-det .x{position:absolute;top:8px;right:10px;background:#fff;padding:6px 12px;font-weight:700}
+@media (max-width:900px){.cal.sem{grid-template-columns:repeat(7,72vw);overflow-x:auto}.cal.mes .ev{font-size:10.5px;padding:3px 4px}.cal.mes .ev .cl{display:none}}
 .selfh.horas{max-height:260px;overflow:auto;padding:6px;width:150px}
 .selfh.horas button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px}
 .selfh.horas button:hover{background:var(--fondo)}.selfh.horas button.sel{background:var(--rojo);color:#fff}
@@ -315,16 +345,19 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
     </div>
     <span class="vivo" id="vivo">● conectando</span>
     <span class="usr" id="usr" title="Cambiar de usuario"></span>
-    <span style="font-size:11px;opacity:.7" title="Versión de la app">v23.10-q</span>
+    <span style="font-size:11px;opacity:.7" title="Versión de la app">v23.11</span>
   </div>
 
   <!-- ===== CENTRAL ===== -->
   <div id="s-central">
     <div class="sub-barra">
+      <div class="chips" id="c-vista"><button data-v="tablero" class="activa">🗂️ Tablero</button><button data-v="semana">📅 Semana</button><button data-v="mes">🗓️ Mes</button></div>
+      <div class="cal-nav oculto" id="cal-nav"><button data-cn="-1" title="Anterior">‹</button><button data-cn="0">Hoy</button><button data-cn="1" title="Siguiente">›</button><b id="cal-tit"></b></div>
       <div class="chips" id="rangos">
         <button data-r="hoy" class="activa">Hoy</button><button data-r="manana">Mañana</button>
         <button data-r="semana">Próx. 7 días</button><button data-r="pend">Todos pendientes</button>
       </div>
+      <button class="btn-fecha" id="c-fecha" title="Elegir un día o un rango de fechas de entrega">📅 Elegir fecha</button>
       <select id="f-origen"><option value="">Todos los canales</option><option value="web">Solo web</option><option value="enc">Solo WhatsApp / tienda</option></select>
       <select id="f-tipo"><option value="">Recojo y delivery</option><option value="recojo">Solo recojo</option><option value="delivery">Solo delivery</option></select>
       <input id="c-q" type="search" placeholder="🔍 Buscar: nombre, celular, producto, código…" style="flex:1;min-width:220px;max-width:420px">
@@ -421,6 +454,7 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
     <div class="sub-barra">
       <input id="h-q" placeholder="Buscar: torta, unicornio, chocolate, nombre o celular…" style="max-width:420px">
       <div class="chips" id="h-tipos"><button data-k="todos" class="activa">Todos</button><button data-k="cotizado">Cotizaciones</button><button data-k="pedidos">Pedidos</button></div>
+      <button class="btn-fecha" id="h-fecha" title="Filtrar por un día o un rango de fechas de entrega">📅 Fecha de entrega</button>
     </div>
     <div class="hist" id="h-lista"></div>
   </div>
@@ -740,7 +774,7 @@ const ESTADOS = { cotizado: 'Cotización', confirmado: 'Confirmado', en_producci
 const st = {
   usuario: null, seccion: 'central',
   productos: [], prodMap: {}, costos: {}, recetaCU: {}, adicionales: [],
-  rango: 'hoy', origen: '', tipo: '', pedidos: [], inicio: new Date(), avisados: new Set(),
+  rango: 'hoy', desde: null, hasta: null, vista: 'tablero', calRef: null, calSel: null, hdesde: null, hhasta: null, origen: '', tipo: '', pedidos: [], inicio: new Date(), avisados: new Set(),
   urls: {}, f: null, ib: null, hist: [], htipo: 'todos', pagoPed: null, adEdit: null, adProd: null,
   emi: null, cobro: null, pagosComp: {},
   abiertos: new Set((() => { try { return JSON.parse(localStorage.getItem('kped_abiertos') || '[]'); } catch (e) { return []; } })()),
@@ -866,6 +900,45 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (selFH.el && (e.key === 'Escape' || e.key === 'Tab')) cerrarSelFH(); });
 document.addEventListener('input', e => { if (selFH.el && e.target === selFH.input && e.isTrusted) cerrarSelFH(); });   // si escribe, se cierra la lista
 window.addEventListener('scroll', e => { if (selFH.el && !selFH.el.contains(e.target)) cerrarSelFH(); }, true);
+// ===== Filtro por fecha de entrega: un día o un rango (minicalendario) =====
+const lunesDe = d => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const diaMes = f => new Date(f + 'T12:00:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
+const etiquetaRango = (d, h) => d === h ? fechaCorta(d) : `${diaMes(d)} – ${diaMes(h)}`;
+function abrirRango(btn, cur, alElegir) {
+  if (selFH.input === btn) return cerrarSelFH();
+  cerrarSelFH(); const el = document.createElement('div'); el.className = 'selfh rango';
+  const r = { a: cur.desde || null, b: cur.hasta || null, pend: false, mes: new Date((cur.desde || dias(0)) + 'T12:00:00') }; r.mes.setDate(1);
+  selFH.el = el; selFH.input = btn;
+  const elegir = (d, h) => { cerrarSelFH(); alElegir(d, h); };
+  const pinta = () => {
+    const m = r.mes, ini = new Date(m.getFullYear(), m.getMonth(), 1), off = (ini.getDay() + 6) % 7, nd = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), hoy = dias(0);
+    const lun = lunesDe(new Date()), dom = new Date(lun); dom.setDate(dom.getDate() + 6);
+    const hoyD = new Date(), mesI = fstr(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1)), mesF = fstr(new Date(hoyD.getFullYear(), hoyD.getMonth() + 1, 0));
+    el.innerHTML = `<div class="rap"><button data-q="${hoy}|${hoy}">Hoy</button><button data-q="${dias(1)}|${dias(1)}">Mañana</button><button data-q="${fstr(lun)}|${fstr(dom)}">Esta semana</button><button data-q="${mesI}|${mesF}">Este mes</button></div>
+      <p class="tip">${r.pend ? 'Ahora toca el día final del rango' : 'Toca un día, o dos días para un rango'}</p>
+      <div class="cab"><button data-mm="-1">‹</button><span>${(t => t.charAt(0).toUpperCase() + t.slice(1))(m.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' }))}</span><button data-mm="1">›</button></div>
+      <div class="gr">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: nd }, (_, k) => {
+        const s = fstr(new Date(m.getFullYear(), m.getMonth(), k + 1));
+        const cls = r.pend ? (s === r.a ? 'ini' : '') : r.a && (s === r.a || s === r.b) ? 'sel' : r.a && r.b && s > r.a && s < r.b ? 'rg' : '';
+        return `<button data-fd="${s}" class="${s === hoy ? 'hoy' : ''} ${cls}">${k + 1}</button>`; }).join('')}</div>
+      <div class="pie">${r.pend ? `<button class="ok" data-solo="1">Solo el ${diaMes(r.a)}</button>` : ''}${cur.desde ? '<button data-quitar="1">✕ Quitar filtro</button>' : ''}</div>`;
+  };
+  pinta(); ubicarSelFH(btn, el);
+  el.addEventListener('mousedown', e => e.preventDefault());
+  el.addEventListener('click', e => {
+    const d = e.target.closest('[data-fd]'), mm = e.target.closest('[data-mm]'), q = e.target.closest('[data-q]');
+    if (q) { const [a, b] = q.dataset.q.split('|'); return elegir(a, b); }
+    if (e.target.closest('[data-quitar]')) return elegir(null, null);
+    if (e.target.closest('[data-solo]')) return elegir(r.a, r.a);
+    if (mm) { r.mes.setMonth(r.mes.getMonth() + Number(mm.dataset.mm)); return pinta(); }
+    if (d) {
+      const f = d.dataset.fd;
+      if (!r.pend) { r.a = f; r.b = null; r.pend = true; return pinta(); }
+      return f < r.a ? elegir(f, r.a) : elegir(r.a, f);
+    }
+  });
+}
+function ponerBtnFecha(id, d, h, txt) { const b = $(id); b.textContent = d ? '📅 ' + etiquetaRango(d, h) : txt; b.classList.toggle('activa', !!d); }
 const fechaCorta = f => f ? new Date(f + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short', ...(String(f).slice(0, 4) !== String(new Date().getFullYear()) ? { year: 'numeric' } : {}) }) : 'sin fecha';
 
 // ===================== MAESTROS Y COSTOS =====================
@@ -1003,7 +1076,9 @@ const SIGUIENTE = { por_validar: 'confirmado', confirmado: 'listo', en_produccio
 const ANTERIOR = {};
 
 function filtrarRango(q, campoEstado = 'estado') {
-  if (st.rango === 'hoy') q = q.eq('fecha_entrega', dias(0));
+  if (st.vista !== 'tablero') { const [d, h] = calRango(); q = q.gte('fecha_entrega', d).lte('fecha_entrega', h); }
+  else if (st.rango === 'fecha') q = q.gte('fecha_entrega', st.desde).lte('fecha_entrega', st.hasta);
+  else if (st.rango === 'hoy') q = q.eq('fecha_entrega', dias(0));
   else if (st.rango === 'manana') q = q.eq('fecha_entrega', dias(1));
   else if (st.rango === 'semana') q = q.gte('fecha_entrega', dias(0)).lte('fecha_entrega', dias(7));
   else q = q.neq(campoEstado, 'entregado');
@@ -1086,15 +1161,56 @@ function coincideCentral(p, q) {
 function dibujarCentral(nuevos = []) {
   const hoy = dias(0), ahoraMin = new Date().getHours() * 60 + new Date().getMinutes();
   const q = sinTilde($('c-q').value.trim()), vis = st.pedidos.filter(p => coincideCentral(p, q));
-  $('c-q-info').textContent = q ? `${vis.length} de ${st.pedidos.length} pedidos${st.rango !== 'pend' ? ' · para buscar en todos, elige “Todos pendientes”' : ''}` : '';
+  $('c-q-info').textContent = q ? `${vis.length} de ${st.pedidos.length} pedidos${st.vista === 'tablero' && st.rango !== 'pend' ? ' · para buscar en todos, elige “Todos pendientes”' : ''}` : '';
+  const pv = st.pedidos.filter(p => p.estado === 'por_validar').length;
+  document.querySelector('#secc [data-s="central"]').innerHTML = '📋 Central' + (pv ? `<span class="n">${pv}</span>` : '');
+  if (st.vista !== 'tablero') { $('entregados').textContent = ''; return dibujarCal(vis, hoy, ahoraMin); }
   $('tablero').innerHTML = COLS.map(c => {
     const l = vis.filter(p => p.estado === c.id);
     return `<div class="col"><h3>${c.titulo}<span>${l.length}</span></h3>${l.length ? l.map(p => tarjeta(p, hoy, ahoraMin, nuevos.includes(p.key))).join('') : '<div class="vacio">Sin pedidos</div>'}</div>`;
   }).join('');
   const ent = st.pedidos.filter(p => p.estado === 'entregado');
   $('entregados').textContent = ent.length ? `Entregados en este rango: ${ent.map(p => p.codigo).join(', ')}` : '';
-  const pv = st.pedidos.filter(p => p.estado === 'por_validar').length;
-  document.querySelector('#secc [data-s="central"]').innerHTML = '📋 Central' + (pv ? `<span class="n">${pv}</span>` : '');
+}
+
+// ===== Vista calendario de la Central (semana o mes, por fecha de entrega) =====
+function calRango() {
+  const ref = new Date((st.calRef || dias(0)) + 'T12:00:00');
+  if (st.vista === 'semana') { const l = lunesDe(ref), f = new Date(l); f.setDate(f.getDate() + 6); return [fstr(l), fstr(f)]; }
+  const f = lunesDe(new Date(ref.getFullYear(), ref.getMonth() + 1, 0)); f.setDate(f.getDate() + 6);
+  return [fstr(lunesDe(new Date(ref.getFullYear(), ref.getMonth(), 1))), fstr(f)];
+}
+function tituloCal() {
+  const [d, h] = calRango(), ref = new Date((st.calRef || dias(0)) + 'T12:00:00');
+  if (st.vista === 'semana') return `${diaMes(d)} – ${diaMes(h)} ${h.slice(0, 4)}`;
+  return (t => t.charAt(0).toUpperCase() + t.slice(1))(ref.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' }));
+}
+const ICO_EST = { por_validar: '💜', confirmado: '📋', en_produccion: '👩‍🍳', listo: '✅', entregado: '✔️' };
+function dibujarCal(vis, hoy, ahoraMin) {
+  const [d0, d1] = calRango(), porDia = {}, sem = st.vista === 'semana', mesRef = (st.calRef || dias(0)).slice(0, 7);
+  vis.forEach(p => { if (p.fecha) (porDia[p.fecha] = porDia[p.fecha] || []).push(p); });
+  const lista = []; for (let d = new Date(d0 + 'T12:00:00'); fstr(d) <= d1; d.setDate(d.getDate() + 1)) lista.push(fstr(d));
+  const ev = p => `<button class="ev ${p.estado}" data-calp="${p.key}" title="${esc(`${hora12(p.hora) || 'sin hora'} · ${p.codigo} · ${p.cliente || ''} · ${ESTADOS[p.estado] || p.estado}`)}">`
+    + `<b>${hora12(p.hora) || '—'}</b> ${ICO_EST[p.estado] || ''}${p.tipo_entrega === 'delivery' ? '🛵' : ''} ${esc(p.codigo)}<span class="cl"> · ${esc(p.cliente || 'Sin nombre')}</span>`
+    + (sem ? `<small>${p.items.map(i => `${Number(i.cant)}× ${esc(i.desc)}`).join(' · ')}</small>` : '') + '</button>';
+  const MAX = 4;
+  const celdas = lista.map(d => {
+    const l = (porDia[d] || []).sort((a, b) => (a.hora || '99').localeCompare(b.hora || '99'));
+    const f = new Date(d + 'T12:00:00'), vis = sem ? l : l.slice(0, MAX);
+    return `<div class="dia ${d === hoy ? 'hoy' : ''} ${!sem && d.slice(0, 7) !== mesRef ? 'fuera' : ''}">
+      <div class="dh">${sem ? f.toLocaleDateString('es-PE', { weekday: 'short' }) : ''}<button data-caldia="${d}" title="Ver la semana">${f.getDate()}</button>${l.length ? `<span class="n">${l.length}</span>` : ''}</div>
+      ${vis.map(ev).join('')}${!sem && l.length > MAX ? `<button class="mas" data-caldia="${d}">+${l.length - MAX} más</button>` : ''}</div>`;
+  }).join('');
+  const sel = st.calSel && st.pedidos.find(p => p.key === st.calSel);
+  $('tablero').innerHTML = `<div class="cal ${sem ? 'sem' : 'mes'}">${sem ? '' : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => `<div class="dn">${x}</div>`).join('')}${celdas}</div>`
+    + (sel ? `<div class="cal-fondo" data-calcerrar="1"></div><div class="cal-det"><button class="x" data-calcerrar="1">✕ Cerrar</button>${tarjeta(sel, hoy, ahoraMin, false)}</div>` : '');
+}
+function marcarVista() {
+  const cal = st.vista !== 'tablero';
+  [...$('c-vista').children].forEach(x => x.classList.toggle('activa', x.dataset.v === st.vista));
+  $('rangos').classList.toggle('oculto', cal); $('c-fecha').classList.toggle('oculto', cal); $('cal-nav').classList.toggle('oculto', !cal);
+  $('tablero').classList.toggle('modo-cal', cal);
+  if (cal) $('cal-tit').textContent = tituloCal();
 }
 
 function tarjeta(p, hoy, ahoraMin, nuevo) {
@@ -1406,7 +1522,28 @@ function sonar(tipo = 'enc') {
 }
 
 $('c-q').oninput = () => dibujarCentral();
-$('rangos').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; st.rango = b.dataset.r; [...$('rangos').children].forEach(x => x.classList.toggle('activa', x === b)); cargarCentral(); };
+$('rangos').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; st.rango = b.dataset.r; [...$('rangos').children].forEach(x => x.classList.toggle('activa', x === b)); ponerBtnFecha('c-fecha', null, null, '📅 Elegir fecha'); cargarCentral(); };
+$('c-fecha').onclick = e => {
+  e.stopPropagation();
+  abrirRango($('c-fecha'), st.rango === 'fecha' ? { desde: st.desde, hasta: st.hasta } : {}, (d, h) => {
+    if (d) { st.rango = 'fecha'; st.desde = d; st.hasta = h; } else st.rango = 'hoy';
+    [...$('rangos').children].forEach(x => x.classList.toggle('activa', x.dataset.r === st.rango));
+    ponerBtnFecha('c-fecha', d, h, '📅 Elegir fecha'); cargarCentral();
+  });
+};
+$('c-vista').onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === st.vista) return; st.vista = b.dataset.v; st.calSel = null; marcarVista(); $('tablero').innerHTML = '<div class="vacio">Cargando…</div>'; cargarCentral(); };
+$('cal-nav').onclick = e => {
+  const b = e.target.closest('[data-cn]'); if (!b) return; const n = Number(b.dataset.cn);
+  if (!n) st.calRef = dias(0);
+  else { const d = new Date((st.calRef || dias(0)) + 'T12:00:00'); if (st.vista === 'semana') d.setDate(d.getDate() + 7 * n); else { d.setDate(1); d.setMonth(d.getMonth() + n); } st.calRef = fstr(d); }
+  st.calSel = null; marcarVista(); cargarCentral();
+};
+$('tablero').addEventListener('click', e => {
+  const c = e.target.closest('[data-calp]'); if (c) { st.calSel = c.dataset.calp; st.abiertos.add(st.calSel); return dibujarCentral(); }
+  if (e.target.closest('[data-calcerrar]')) { st.calSel = null; return dibujarCentral(); }
+  const dd = e.target.closest('[data-caldia]'); if (dd) { st.vista = 'semana'; st.calRef = dd.dataset.caldia; st.calSel = null; marcarVista(); cargarCentral(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && st.calSel && !document.querySelector('.modal:not(.oculto)')) { st.calSel = null; dibujarCentral(); } });
 $('f-origen').onchange = e => { st.origen = e.target.value; cargarCentral(); };
 $('f-tipo').onchange = e => { st.tipo = e.target.value; cargarCentral(); };
 $('tablero').addEventListener('click', async e => {
@@ -3435,9 +3572,10 @@ $('c-ok').onclick = () => {
 // =====================================================================
 async function cargarHist() {
   $('h-lista').innerHTML = '<div class="vacio">Cargando…</div>';
+  const porFecha = q => st.hdesde ? q.gte('fecha_entrega', st.hdesde).lte('fecha_entrega', st.hhasta) : q;
   const [{ data, error }, web] = await Promise.all([
-    sb.from('pedidos_encargo').select('*, pedidos_encargo_items(*), pedidos_encargo_fotos(id,item_orden,ruta)').order('creado_en', { ascending: false }).limit(400),
-    sb.from('pedidos_web').select('*, pedidos_web_items(nombre,cantidad,precio)').order('creado_en', { ascending: false }).limit(400),
+    porFecha(sb.from('pedidos_encargo').select('*, pedidos_encargo_items(*), pedidos_encargo_fotos(id,item_orden,ruta)')).order('creado_en', { ascending: false }).limit(400),
+    porFecha(sb.from('pedidos_web').select('*, pedidos_web_items(nombre,cantidad,precio)')).order('creado_en', { ascending: false }).limit(400),
   ]);
   st.histWeb = web.error ? [] : (web.data || []);
   if (error) return $('h-lista').innerHTML = `<div class="vacio">${/pedidos_encargo/.test(error.message) ? 'Falta correr el script <b>40_pedidos_encargo.sql</b> en Supabase.' : esc(errTxt(error))}</div>`;
@@ -3522,6 +3660,10 @@ async function borrarPedido(tipo, id, codigo) {
   cargarHist();
 }
 $('h-q').oninput = pintarHist;
+$('h-fecha').onclick = e => {
+  e.stopPropagation();
+  abrirRango($('h-fecha'), { desde: st.hdesde, hasta: st.hhasta }, (d, h) => { st.hdesde = d; st.hhasta = h; ponerBtnFecha('h-fecha', d, h, '📅 Fecha de entrega'); cargarHist(); });
+};
 $('h-tipos').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; st.htipo = b.dataset.k; [...$('h-tipos').children].forEach(x => x.classList.toggle('activa', x === b)); pintarHist(); };
 $('h-lista').onclick = async e => {
   const b = e.target.closest('[data-base]'); if (b) return usarComoBase(Number(b.dataset.base));
