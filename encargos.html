@@ -1692,7 +1692,7 @@ async function abrirPago(id, opts = {}) {
   elegirTipo(conPago ? 'saldo' : 'adelanto');
   $('p-rpe-f').value = '';
   // antes del corte todo se cobra en restaurant.pe: se propone registrar el cobro sin emitir
-  elegirDoc(puedeRpe(ped) && new Date() < CORTE_RPE ? 'rpe' : (ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
+  elegirDoc(puedeRpe(ped) ? 'rpe' : (ped.cliente_doc || '').length === 11 ? 'factura' : 'boleta');
   $('m-pago').classList.remove('oculto');
 }
 // pedido ya pagado completo: solo se ven sus comprobantes (sin el formulario para emitir otro)
@@ -1745,12 +1745,15 @@ function notasYaCanjeadas(ped, ventas) {
 const esUnico = () => st.cobro?.ped?.comprobante_modo === 'unico';
 function elegirDoc(d) {
   const nvAdel = st.cobro.tipo === 'adelanto' && esUnico(), rpeOk = puedeRpe(st.cobro.ped);
-  if (d === 'rpe' && !rpeOk) d = 'boleta';
+  // pedidos tomados antes del 21/12 9:00: SOLO "Cobrado en restaurant.pe"; desde esa hora: nunca
+  if (rpeOk) d = 'rpe';
+  else if (d === 'rpe') d = 'boleta';
   if (nvAdel && d !== 'rpe') d = 'nota_venta';
   else if (d === 'nota_venta') d = ($('p-docnum').value.trim().length === 11 ? 'factura' : 'boleta');
   st.cobro.doc = d; [...$('p-docs').children].forEach(b => {
     b.classList.toggle('activa', b.dataset.d === d);
     if (b.dataset.d === 'rpe') { b.classList.toggle('oculto', !rpeOk); return; }
+    b.classList.toggle('oculto', rpeOk);
     const bloq = nvAdel ? b.dataset.d !== 'nota_venta' : b.dataset.d === 'nota_venta';
     b.disabled = bloq; b.style.opacity = bloq ? '.35' : ''; b.title = bloq ? (nvAdel ? 'Pedido con un solo comprobante al final: el adelanto va con nota de venta' : 'Va con boleta o factura') : '';
   });
@@ -1909,6 +1912,7 @@ async function emitirCobro() {
   if (c.ventas.length + c.manual.length !== antes) { pintarCobro(); return err('⚠️ Este pedido tiene un pago nuevo que no estaba en pantalla. Revisa el saldo actualizado antes de emitir.'); }
   const x = montosCobro();
   if (c.doc === 'rpe') return registrarRpe(c, p, x, err);
+  if (puedeRpe(p)) return err('Este pedido se tomó antes del 21/12 9:00: se registra como 🟠 Cobrado en restaurant.pe.');
   if (!st.emi || !st.emi.disp) return err('No encuentro el equipo de caja con sus series.');
   if (!st.emi.caja) return err('No encuentro la Caja Digital (caja virtual).');
   if (!st.emi.sv900 || (x.d > 0 && !st.emi.sv901)) return err('Faltan los conceptos SV-900 / SV-901 en productos.');

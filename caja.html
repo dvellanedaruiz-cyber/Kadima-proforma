@@ -713,8 +713,12 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
     <h3>Cerrar caja</h3>
     <p class="sub" id="ci-sub"></p>
     <table class="tabla" id="ci-tabla"></table>
-    <div class="campo"><label>Efectivo contado en caja (S/)</label><input id="ci-contado" type="number" step="0.10" min="0" inputmode="decimal"></div>
-    <div class="resumen"><span>Diferencia</span><b id="ci-dif">—</b></div>
+    <div class="campo"><label>💵 Efectivo contado en caja (S/)</label><input id="ci-contado" type="number" step="0.10" min="0" inputmode="decimal"></div>
+    <div class="resumen"><span>Diferencia efectivo</span><b id="ci-dif">—</b></div>
+    <div class="campo"><label>📱 Yape recibido según el celular (S/)</label><input id="ci-yape" type="number" step="0.10" min="0" inputmode="decimal"></div>
+    <div class="resumen"><span>Diferencia Yape</span><b id="ci-dif-y">—</b></div>
+    <div class="campo"><label>💳 Tarjeta según el POS (S/)</label><input id="ci-tarjeta" type="number" step="0.10" min="0" inputmode="decimal"></div>
+    <div class="resumen"><span>Diferencia tarjeta</span><b id="ci-dif-t">—</b></div>
     <div class="fila" style="margin-top:12px" id="ci-paso1">
       <button class="btn-sec" id="ci-cancelar">Volver</button>
       <button class="btn" id="ci-ok">Cerrar caja</button>
@@ -2209,13 +2213,13 @@ $('an-ok').onclick = async () => {
 };
 
 // ===== CIERRE DE CAJA =====
-let resumenCierre = { efectivoEsperado: 0 };
+let resumenCierre = { efectivoEsperado: 0, yapeEsperado: 0, tarjetaEsperado: 0 };
 $('b-cerrar').onclick = async () => {
   msg('v-error');
   if (!navigator.onLine) return msg('v-error', 'Cerrar caja necesita internet.');
   await enviarCola();
   if (cola().length) return msg('v-error', 'Aún hay ventas sin enviar. Espera a que se envíen para cerrar la caja.');
-  msg('ci-error'); $('ci-contado').value = ''; $('ci-dif').textContent = '—'; ciPaso(1);
+  msg('ci-error'); ['ci-contado', 'ci-yape', 'ci-tarjeta'].forEach(i => $(i).value = ''); ['ci-dif', 'ci-dif-y', 'ci-dif-t'].forEach(i => $(i).textContent = '—'); ciPaso(1);
   const { data, error } = await sb.from('ventas').select('total,estado,contado_credito,retencion_monto,tipo_cobro,venta_pagos(metodo,monto)').eq('turno_id', st.turno.id);
   if (error) return msg('v-error', errorTexto(error));
   // los cobros de pedidos se cobran y cuadran en la app de Pedidos: aquí no se suman ni se muestran
@@ -2245,6 +2249,8 @@ $('b-cerrar').onclick = async () => {
   const pTarjeta = r2((porMetodo.tarjeta || 0) + (porMetodo.visa || 0) + (porMetodo.mastercard || 0));
   const otros = ['plin', 'transferencia', 'gift_card'].filter(m => porMetodo[m] || pedT[m]);
   const pedTarjeta = r2((pedT.tarjeta || 0) + (pedT.visa || 0) + (pedT.mastercard || 0));
+  resumenCierre.yapeEsperado = r2((porMetodo.yape || 0) + (pedT.yape || 0));
+  resumenCierre.tarjetaEsperado = r2(pTarjeta + pedTarjeta);
   $('ci-tabla').innerHTML =
     `<tr><td>Efectivo inicial</td><td>${S(st.turno.monto_inicial)}</td></tr>` +
     `<tr><td>Ventas en efectivo</td><td>${S(porMetodo.efectivo || 0)}</td></tr>` +
@@ -2264,29 +2270,36 @@ $('b-cerrar').onclick = async () => {
     (anuladas.length ? `<tr><td>Ventas anuladas (no suman)</td><td>${anuladas.length} · ${S(anuladas.reduce((a, v) => a + Number(v.total), 0))}</td></tr>` : '');
   $('m-cierre').classList.remove('oculto');
 };
-$('ci-contado').oninput = () => {
-  const d = r2(Number($('ci-contado').value || 0) - resumenCierre.efectivoEsperado);
-  $('ci-dif').textContent = (d > 0 ? '+' : '') + S(d) + (d === 0 ? ' (cuadra)' : d > 0 ? ' (sobra)' : ' (falta)');
-  $('ci-dif').style.color = d === 0 ? 'var(--ok)' : 'var(--aviso)';
-};
+// cuadre por medio: lo contado / visto en el celular o el POS vs lo que dice el sistema
+const CUADRE = [['ci-contado', 'ci-dif', 'efectivoEsperado', '💵 Efectivo'], ['ci-yape', 'ci-dif-y', 'yapeEsperado', '📱 Yape'], ['ci-tarjeta', 'ci-dif-t', 'tarjetaEsperado', '💳 Tarjeta']];
+const txtDif = d => (d > 0 ? '+' : '') + S(d) + (d === 0 ? ' (cuadra)' : d > 0 ? ' (sobra)' : ' (falta)');
+CUADRE.forEach(([inp, dif, esp]) => $(inp).oninput = () => {
+  if ($(inp).value === '') { $(dif).textContent = '—'; $(dif).style.color = ''; return; }
+  const d = r2(Number($(inp).value) - resumenCierre[esp]);
+  $(dif).textContent = txtDif(d); $(dif).style.color = d === 0 ? 'var(--ok)' : 'var(--aviso)';
+});
 $('ci-cancelar').onclick = () => { ciPaso(1); $('m-cierre').classList.add('oculto'); };
 // paso 1: revisar · paso 2: confirmar
-function ciPaso(n) { $('ci-paso1').classList.toggle('oculto', n !== 1); $('ci-conf').classList.toggle('oculto', n !== 2); $('ci-contado').disabled = n === 2; }
+function ciPaso(n) { $('ci-paso1').classList.toggle('oculto', n !== 1); $('ci-conf').classList.toggle('oculto', n !== 2); CUADRE.forEach(([inp]) => $(inp).disabled = n === 2); }
 $('ci-ok').onclick = () => {
   msg('ci-error');
-  if ($('ci-contado').value === '') return msg('ci-error', 'Ingresa el efectivo contado.');
-  const c = r2(Number($('ci-contado').value)), d = r2(c - resumenCierre.efectivoEsperado);
-  $('ci-conf-txt').innerHTML = `Efectivo contado: <b>${S(c)}</b><br>Debería haber: <b>${S(resumenCierre.efectivoEsperado)}</b><br>Diferencia: <b style="color:${d === 0 ? 'var(--ok)' : 'var(--aviso)'}">${(d > 0 ? '+' : '') + S(d)} ${d === 0 ? '(cuadra)' : d > 0 ? '(sobra)' : '(falta)'}</b>`;
+  const falta = CUADRE.find(([inp]) => $(inp).value === '');
+  if (falta) { $(falta[0]).focus(); return msg('ci-error', `Ingresa el monto de ${falta[3].slice(3).toLowerCase()} (si no hubo, pon 0).`); }
+  $('ci-conf-txt').innerHTML = CUADRE.map(([inp, , esp, nom]) => {
+    const c = r2(Number($(inp).value)), d = r2(c - resumenCierre[esp]);
+    return `<b>${nom}</b>: contado ${S(c)} · debería ${S(resumenCierre[esp])} · <b style="color:${d === 0 ? 'var(--ok)' : 'var(--aviso)'}">${txtDif(d)}</b>`;
+  }).join('<br>');
   ciPaso(2);
 };
 $('ci-corregir').onclick = () => { ciPaso(1); $('ci-contado').focus(); };
 $('ci-si').onclick = async () => {
   $('ci-si').disabled = true;
   const { error } = await sb.from('turnos_caja').update({
-    estado: 'cerrado', cerrado_en: new Date().toISOString(), efectivo_contado: Number($('ci-contado').value)
+    estado: 'cerrado', cerrado_en: new Date().toISOString(), efectivo_contado: Number($('ci-contado').value),
+    yape_contado: Number($('ci-yape').value), tarjeta_contado: Number($('ci-tarjeta').value),
   }).eq('id', st.turno.id);
   $('ci-si').disabled = false;
-  if (error) return msg('ci-error', errorTexto(error));
+  if (error) return msg('ci-error', /yape_contado|tarjeta_contado/.test(error.message || '') ? 'Falta correr 85_cuadre_yape_tarjeta.sql en Supabase.' : errorTexto(error));
   ciPaso(1); $('m-cierre').classList.add('oculto'); st.turno = null; guardar('turno', null); st.carrito = []; pedirPin();
 };
 
