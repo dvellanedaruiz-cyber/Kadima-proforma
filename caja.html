@@ -2223,6 +2223,12 @@ $('b-cerrar').onclick = async () => {
   const validas = data.filter(v => v.estado === 'emitida' && !v.tipo_cobro);
   const pedMetodo = {};
   pedidos.forEach(v => v.venta_pagos.forEach(p => pedMetodo[p.metodo] = r2((pedMetodo[p.metodo] || 0) + Number(p.monto))));
+  // cobros de pedidos (/encargos) cuyo dinero entró a ESTA caja: no son venta de tienda, pero sí entran al cuadre
+  const cq = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'emitida');
+  const pedT = {}; let pedTn = 0;
+  (cq.error ? [] : cq.data || []).forEach(v => { pedTn++; v.venta_pagos.forEach(p => { if (p.metodo !== 'otro') pedT[p.metodo] = r2((pedT[p.metodo] || 0) + Number(p.monto)); }); });
+  const pedTotal = r2(Object.values(pedT).reduce((a, b) => a + b, 0));
+  const conPed = (m, v) => pedT[m] ? `${S(r2(v + pedT[m]))} <small style="color:var(--gris)">(tienda ${S(v)} + pedidos ${S(pedT[m])})</small>` : S(v);
   const anuladas = data.filter(v => v.estado === 'anulada');
   const porMetodo = {};
   validas.forEach(v => v.venta_pagos.forEach(p => porMetodo[p.metodo] = r2((porMetodo[p.metodo] || 0) + Number(p.monto))));
@@ -2233,21 +2239,24 @@ $('b-cerrar').onclick = async () => {
   const gq = !GIFT_CARDS ? { data: [] } : await sb.from('gift_cards').select('monto_inicial,metodo_pago').eq('turno_id', st.turno.id).eq('estado', 'activa');
   const gcPor = {}; (gq.data || []).forEach(g => gcPor[g.metodo_pago] = r2((gcPor[g.metodo_pago] || 0) + Number(g.monto_inicial)));
   const gcTotal = r2(Object.values(gcPor).reduce((a, b) => a + b, 0));
-  resumenCierre.efectivoEsperado = r2(Number(st.turno.monto_inicial) + (porMetodo.efectivo || 0) + (gcPor.efectivo || 0));
+  resumenCierre.efectivoEsperado = r2(Number(st.turno.monto_inicial) + (porMetodo.efectivo || 0) + (gcPor.efectivo || 0) + (pedT.efectivo || 0));
   $('ci-sub').textContent = `${st.caja.nombre} · ${st.turno.nombre || 'Turno'} · ${validas.length} ventas · ${S(totalVentas)}`;
   // tarjeta junta lo nuevo (tarjeta) y lo antiguo (visa / mastercard)
   const pTarjeta = r2((porMetodo.tarjeta || 0) + (porMetodo.visa || 0) + (porMetodo.mastercard || 0));
-  const otros = ['plin', 'transferencia', 'gift_card'].filter(m => porMetodo[m]);
+  const otros = ['plin', 'transferencia', 'gift_card'].filter(m => porMetodo[m] || pedT[m]);
+  const pedTarjeta = r2((pedT.tarjeta || 0) + (pedT.visa || 0) + (pedT.mastercard || 0));
   $('ci-tabla').innerHTML =
     `<tr><td>Efectivo inicial</td><td>${S(st.turno.monto_inicial)}</td></tr>` +
     `<tr><td>Ventas en efectivo</td><td>${S(porMetodo.efectivo || 0)}</td></tr>` +
     (gcPor.efectivo ? `<tr><td>Gift cards vendidas en efectivo</td><td>${S(gcPor.efectivo)}</td></tr>` : '') +
+    (pedT.efectivo ? `<tr><td>📦 Cobros de pedidos en efectivo</td><td>${S(pedT.efectivo)}</td></tr>` : '') +
     `<tr><td><b>Efectivo que debería haber</b></td><td><b>${S(resumenCierre.efectivoEsperado)}</b></td></tr>` +
     `<tr><td colspan="2" style="padding-top:12px;color:var(--gris);font-size:12px">OTROS MEDIOS (no van en el cajón)</td></tr>` +
-    `<tr><td>Yape</td><td>${S(porMetodo.yape || 0)}</td></tr>` +
-    `<tr><td>Tarjeta</td><td>${S(pTarjeta)}</td></tr>` +
-    otros.map(m => `<tr><td>${NOMBRES_METODO[m]}</td><td>${S(porMetodo[m])}</td></tr>`).join('') +
-    `<tr><td><b>Total vendido</b></td><td><b>${S(totalVentas)}</b></td></tr>` +
+    `<tr><td>Yape</td><td>${conPed('yape', porMetodo.yape || 0)}</td></tr>` +
+    `<tr><td>Tarjeta</td><td>${pedTarjeta ? `${S(r2(pTarjeta + pedTarjeta))} <small style="color:var(--gris)">(tienda ${S(pTarjeta)} + pedidos ${S(pedTarjeta)})</small>` : S(pTarjeta)}</td></tr>` +
+    otros.map(m => `<tr><td>${NOMBRES_METODO[m]}</td><td>${conPed(m, porMetodo[m] || 0)}</td></tr>`).join('') +
+    `<tr><td><b>Total vendido en tienda</b></td><td><b>${S(totalVentas)}</b></td></tr>` +
+    (pedTotal ? `<tr><td>📦 Cobros de pedidos recibidos aquí (${pedTn}) · son venta de Pedidos</td><td>${S(pedTotal)}</td></tr>` : '') +
     (credito.length ? `<tr><td>Facturas al crédito (por cobrar)</td><td>${credito.length} · ${S(credito.reduce((a, v) => a + Number(v.total) - Number(v.retencion_monto), 0))}</td></tr>` : '') +
     (retenido > 0 ? `<tr><td>Retenciones 3% (las paga el cliente a SUNAT)</td><td>${S(retenido)}</td></tr>` : '') +
     (gcTotal ? `<tr><td colspan="2" style="padding-top:12px;color:var(--gris);font-size:12px">GIFT CARDS VENDIDAS (no son venta: se declaran al canjearlas)</td></tr>` +

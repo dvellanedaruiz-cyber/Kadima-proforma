@@ -705,6 +705,9 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
         <div><label>Método de pago</label><select id="p-metodo"><option value="yape">Yape</option><option value="plin">Plin</option><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select></div>
         <div><label>N° operación</label><input id="p-op"></div>
       </div>
+      <div class="fila" id="p-donde-w">
+        <div style="flex:1"><label>¿Dónde entró el dinero?</label><select id="p-donde"><option value="tienda">🏪 Caja de tienda (efectivo o Yape/tarjeta de la tienda) → entra al cierre de la cajera</option><option value="otra">🏦 Otra cuenta (no pasa por la tienda)</option></select></div>
+      </div>
       <div class="fila">
         <div><label id="p-doc-l">DNI (opcional)</label><input id="p-docnum" inputmode="numeric"></div>
         <div style="flex:2"><label id="p-nom-l">Nombre</label><input id="p-nombre"></div>
@@ -967,16 +970,17 @@ async function cargarMaestros() {
 // equipo de caja de tienda (sus series), Caja Digital (turno), canales y conceptos SV-900 / SV-901
 // Los cobros llevan "tipo_cobro", por eso el cierre de caja los muestra aparte y no entran al cuadre.
 async function cargarEmision() {
-  const [d, c, k, pr] = await Promise.all([
+  const [d, c, k, ct, pr] = await Promise.all([
     // series de la caja de tienda (las que Nubefact ya acepta); el número lo asigna Supabase, sin choques
     sb.from('dispositivos').select('*').eq('rol', 'caja').eq('activo', true).not('serie_boleta', 'is', null).order('id').limit(1).maybeSingle(),
     sb.from('cajas').select('*').eq('tipo', 'virtual').eq('activo', true).order('id').limit(1).maybeSingle(),
     sb.from('canales').select('id,nombre'),
+    sb.from('cajas').select('*').eq('tipo', 'fisica').eq('activo', true).order('id').limit(1).maybeSingle(),
     sb.from('productos').select('id,codigo,nombre').in('codigo', ['SV-900', 'SV-901']),
   ]);
   const [tf, cm] = await Promise.all([sb.from('delivery_tarifa').select('igv_pct,redondeo').eq('id', 1).maybeSingle(), sb.from('clientes_mensuales').select('*').order('razon_social')]);
   st.tarifaD = tf.data || null; st.cmen = cm.error ? [] : (cm.data || []);
-  st.emi = { disp: d.data || null, caja: c.data || null, canales: k.data || [],
+  st.emi = { disp: d.data || null, caja: c.data || null, cajaTienda: ct.data || null, canales: k.data || [],
     sv900: (pr.data || []).find(x => x.codigo === 'SV-900')?.id || null, sv901: (pr.data || []).find(x => x.codigo === 'SV-901')?.id || null };
 }
 // costo sin IGV por unidad base (kg / L / und) de un producto
@@ -1651,7 +1655,7 @@ $('tablero').addEventListener('change', async e => {
 // ===================== COBRO CON COMPROBANTE =====================
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 async function abrirPago(id, opts = {}) {
-  st.pagoPed = id; $('p-error').textContent = ''; $('p-op').value = '';
+  st.pagoPed = id; $('p-error').textContent = ''; $('p-op').value = ''; dondePorMetodo();
   const [pd, vt, man] = await Promise.all([
     sb.from('pedidos_encargo').select('*, pedidos_encargo_items(*)').eq('id', id).single(),
     null, sb.from('pedidos_encargo_pagos').select('*').eq('pedido_id', id).order('creado_en'),
@@ -1754,6 +1758,7 @@ function elegirDoc(d) {
   $('p-rpe-w').classList.toggle('oculto', !rpe);
   if (rpe && !$('p-rpe-f').value) { const t = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); $('p-rpe-f').value = t.toISOString().slice(0, 16); }
   [$('p-docnum'), $('p-nombre')].forEach(i => i.closest('.fila').classList.toggle('oculto', rpe));
+  $('p-donde-w').classList.toggle('oculto', rpe);
   aplicarCanje();
   if (rpe) $('p-canje').classList.add('oculto');
   $('p-doc-l').textContent = d === 'factura' ? 'RUC' : 'DNI (opcional)';
@@ -1869,6 +1874,14 @@ $('p-cerrar').onclick = () => {
   if (st.seccion === 'hist') cargarHist();
 };
 
+// turno abierto de la caja de tienda: los cobros de pedidos que entran a su cajón o a su Yape van a su cierre
+async function turnoTienda() {
+  if (!st.emi.cajaTienda) return null;
+  const { data } = await sb.from('turnos_caja').select('id').eq('caja_id', st.emi.cajaTienda.id).eq('estado', 'abierto').order('abierto_en', { ascending: false }).limit(1).maybeSingle();
+  return data;
+}
+const dondePorMetodo = () => { $('p-donde').value = $('p-metodo').value === 'transferencia' ? 'otra' : 'tienda'; };
+$('p-metodo').addEventListener('change', dondePorMetodo);
 async function turnoDigital() {
   const { data } = await sb.from('turnos_caja').select('id').eq('caja_id', st.emi.caja.id).eq('estado', 'abierto').order('abierto_en', { ascending: false }).limit(1).maybeSingle();
   return data;
@@ -1914,6 +1927,11 @@ async function emitirCobro() {
   if (x.cobrar > k.saldo + 0.01) return err(k.saldo > 0.009 ? `El monto (${S(x.cobrar)}) es mayor al saldo pendiente (${S(k.saldo)}). Solo se puede cobrar hasta el saldo.` : 'Este pedido ya está pagado: no hay saldo por cobrar.');
   const turno = await turnoDigital();
   if (!turno) return err('La Caja Digital no tiene un turno abierto. Ábrelo en la caja (PC digital) y vuelve a intentar.');
+  let tTienda = null;
+  if ($('p-donde').value === 'tienda' && x.neto > 0) {
+    tTienda = await turnoTienda();
+    if (!tTienda && !confirm('La caja de tienda no tiene un turno abierto: este cobro no aparecerá en ningún cierre de caja.\n\n¿Emitir igual?')) return;
+  }
   const canal = (st.emi.canales.find(z => z.nombre === 'Pedidos') || st.emi.canales.find(z => z.nombre === 'WhatsApp') || st.emi.canales[0]);  // canal de venta: Pedidos (el medio de contacto queda en pedidos_encargo.canal)
   const items = lineasComprobante(c, x);
   const payload = {
@@ -1929,6 +1947,12 @@ async function emitirCobro() {
   try {
     const { data, error } = await sb.rpc('registrar_venta', { p: payload });
     if (error) throw error;
+    // la venta sigue siendo de Pedidos; solo se marca en qué turno de tienda entró el dinero (para el cierre de la cajera)
+    if (tTienda) {
+      let up = await sb.from('ventas').update({ turno_cobro_id: tTienda.id }).eq('id', data.venta_id);
+      if (up.error) up = await sb.from('ventas').update({ turno_cobro_id: tTienda.id }).eq('id', data.venta_id);
+      if (up.error) alert('⚠️ Comprobante emitido, pero no se pudo pasar al cierre de la caja de tienda' + (/turno_cobro_id/.test(up.error.message) ? ': falta correr 84_cobros_pedidos_en_tienda.sql en Supabase.' : ': ' + errTxt(up.error)));
+    }
     // se confirma solo con PCT_CONFIRMAR (30%) o más pagado (adelanto o pago total)
     // canje: la nota de venta del adelanto queda anulada (la reemplaza este comprobante)
     if (nvIds.length) {
