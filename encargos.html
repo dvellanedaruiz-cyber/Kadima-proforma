@@ -1885,9 +1885,19 @@ async function turnoTienda() {
 }
 const dondePorMetodo = () => { $('p-donde').value = $('p-metodo').value === 'transferencia' ? 'otra' : 'tienda'; };
 $('p-metodo').addEventListener('change', dondePorMetodo);
+// registro interno de los cobros de pedidos (Caja Digital). Ya no hay que abrirlo a mano en una PC:
+// si no hay un turno abierto, se abre solo (el dinero se cuadra en el cierre de la caja de tienda)
 async function turnoDigital() {
   const { data } = await sb.from('turnos_caja').select('id').eq('caja_id', st.emi.caja.id).eq('estado', 'abierto').order('abierto_en', { ascending: false }).limit(1).maybeSingle();
-  return data;
+  if (data) return data;
+  const dg = await sb.from('dispositivos').select('id').eq('rol', 'digital').order('id').limit(1).maybeSingle();
+  const h = new Date().getHours() + new Date().getMinutes() / 60;
+  const { data: nuevo, error } = await sb.from('turnos_caja').insert({
+    caja_id: st.emi.caja.id, usuario_id: st.usuario?.id || null, dispositivo_id: dg.data ? dg.data.id : null, monto_inicial: 0,
+    nombre: h < 15.5 ? 'Turno mañana' : 'Turno tarde',
+  }).select('id').single();
+  if (error) { console.warn('No se pudo abrir el turno de pedidos', error); return null; }
+  return nuevo;
 }
 // candado: mientras se emite, un segundo clic no hace nada (antes podía salir un comprobante duplicado)
 $('p-ok').onclick = async () => {
@@ -1930,7 +1940,7 @@ async function emitirCobro() {
   const k = cuentasCobro();
   if (x.cobrar > k.saldo + 0.01) return err(k.saldo > 0.009 ? `El monto (${S(x.cobrar)}) es mayor al saldo pendiente (${S(k.saldo)}). Solo se puede cobrar hasta el saldo.` : 'Este pedido ya está pagado: no hay saldo por cobrar.');
   const turno = await turnoDigital();
-  if (!turno) return err('La Caja Digital no tiene un turno abierto. Ábrelo en la caja (PC digital) y vuelve a intentar.');
+  if (!turno) return err('No se pudo abrir el registro de cobros de pedidos (Caja Digital). Revisa tu internet e inténtalo otra vez.');
   let tTienda = null;
   if ($('p-donde').value === 'tienda' && x.neto > 0) {
     tTienda = await turnoTienda();
@@ -3143,7 +3153,7 @@ async function emitirFM() {
   if (!(k.total > 0)) return err('Selecciona al menos un pedido o delivery.');
   if (!confirm(`Emitir FACTURA AL CRÉDITO a ${k.c.razon_social} por ${S(k.total)} (vence ${fechaCorta(k.vence)})?`)) return;
   const turno = await turnoDigital();
-  if (!turno) return err('La Caja Digital no tiene un turno abierto. Ábrelo en la caja (PC digital) y vuelve a intentar.');
+  if (!turno) return err('No se pudo abrir el registro de cobros de pedidos (Caja Digital). Revisa tu internet e inténtalo otra vez.');
   const items = [];
   tortas.forEach(p => (p.pedidos_encargo_items || []).sort((a, b) => a.orden - b.orden).forEach(i => items.push({ producto_id: st.emi.sv900, cantidad: Number(i.cantidad), precio_unit: Number(i.precio_unit),
     descripcion: `${i.descripcion}${i.personalizacion ? ' - ' + i.personalizacion : ''} (entrega ${ddmm(p.fecha_entrega)}, ${p.codigo})`.slice(0, 250) })));
