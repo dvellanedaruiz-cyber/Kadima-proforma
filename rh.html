@@ -713,6 +713,7 @@ function pintarHor0() {
   const trabs = st.trab.filter(t => t.activo && (!h.area || t.area === h.area) && (!t.fecha_ingreso || t.fecha_ingreso <= ult));
   const grupos = [...AREAS, ['', 'Sin área']].map(([k, n]) => [n, trabs.filter(t => (t.area || '') === k)]).filter(g => g[1].length);
   const trabajo = st.turnos.filter(t => t.tipo === 'trabajo' && t.activo);
+  h._trabs = trabs; h._fechas = fechas;
   const celda = (t, f) => {
     const c = h.dias[t.id + '|' + f], tu = c && turnoDe(c);
     return c ? `<td class="c lleno ${f === hoy ? 'hoy' : ''}" data-t="${t.id}" data-f="${f}" style="background:${esc(tu?.color || '#888')}" title="${esc(t.nombre_corto)} · ${esc(tu ? tu.nombre : c)}">${esc(c)}${esMes ? '' : `<small>${tu ? (tu.hora_inicio ? hora(tu.hora_inicio) + '–' + hora(tu.hora_fin) : esc(tu.nombre)) : ''}</small>`}</td>`
@@ -733,8 +734,7 @@ function pintarHor0() {
       ${trabs.length ? `<div class="tablawrap hor-wrap"><table class="hor ${esMes ? 'mes' : ''}">
         <tr><th></th>${fechas.map(f => { const d = diaSem(f); return `<th class="${f === hoy ? 'hoy' : ''} ${d === 'Dom' ? 'fin' : ''}">${esMes ? d.slice(0, 2) : d}<br><span style="font-size:${esMes ? 13 : 15}px;color:${f === hoy ? 'var(--vino)' : 'var(--txt)'}">${deIso(f).getDate()}</span></th>`; }).join('')}</tr>
         ${grupos.map(([n, ts]) => (grupos.length > 1 ? `<tr class="area"><td colspan="${fechas.length + 1}">${esc(n)}</td></tr>` : '') + ts.map(t => `<tr><td class="p">${esc(t.nombre_corto)}<small>${esc(t.cargo || t.codigo)}</small></td>${fechas.map(f => celda(t, f)).join('')}</tr>`).join('')).join('')}
-        ${trabajo.map(tu => `<tr class="suma"><td><b style="color:${esc(tu.color)}">${esc(tu.codigo)}</b> ${esc(tu.nombre)}</td>${fechas.map(f => { const k = trabs.filter(t => h.dias[t.id + '|' + f] === tu.codigo).length; return `<td style="color:${k ? esc(tu.color) : '#ccc'}">${k}</td>`; }).join('')}</tr>`).join('')}
-        ${trabajo.length > 1 ? `<tr class="suma"><td>Total que trabaja</td>${fechas.map(f => { const k = trabs.filter(t => trabajo.some(tu => tu.codigo === h.dias[t.id + '|' + f])).length; return `<td>${k}</td>`; }).join('')}</tr>` : ''}
+        ${filasSuma(trabs, fechas)}
       </table></div>` : '<div class="vacio">No hay trabajadores activos en esta área. Agrégalos en la pestaña Trabajadores.</div>'}
       <div class="pie">
         <button class="btn peq" id="h-gen">🔄 Generar mes</button>
@@ -773,14 +773,33 @@ function pintarHor0() {
   $('main').querySelectorAll('[data-gt]').forEach(b => b.onclick = () => guardarTurno(b.dataset.gt));
   $('nt-ok').onclick = nuevoTurno;
 }
+// filas de totales por día (TM, TT y total que trabaja)
+function filasSuma(trabs, fechas) {
+  const h = st.hor, trabajo = st.turnos.filter(t => t.tipo === 'trabajo' && t.activo);
+  return trabajo.map(tu => `<tr class="suma"><td><b style="color:${esc(tu.color)}">${esc(tu.codigo)}</b> ${esc(tu.nombre)}</td>${fechas.map(f => { const k = trabs.filter(t => h.dias[t.id + '|' + f] === tu.codigo).length; return `<td style="color:${k ? esc(tu.color) : '#ccc'}">${k}</td>`; }).join('')}</tr>`).join('')
+    + (trabajo.length > 1 ? `<tr class="suma"><td>Total que trabaja</td>${fechas.map(f => { const k = trabs.filter(t => trabajo.some(tu => tu.codigo === h.dias[t.id + '|' + f])).length; return `<td>${k}</td>`; }).join('')}</tr>` : '');
+}
+// cambia SOLO la casilla tocada y los totales: la tabla no se vuelve a dibujar, así no se mueve la vista
+function refrescarCelda(tid, f) {
+  const h = st.hor, td = $('main').querySelector(`td.c[data-t="${tid}"][data-f="${f}"]`);
+  if (!td || !h._trabs) return pintarHor();
+  const c = h.dias[tid + '|' + f], tu = c && turnoDe(c), t = st.trab.find(x => x.id === tid), esMes = h.vista === 'mes';
+  td.classList.toggle('lleno', !!c);
+  td.style.background = c ? (tu?.color || '#888') : '';
+  td.title = c ? `${t ? t.nombre_corto : ''} · ${tu ? tu.nombre : c}` : '';
+  td.innerHTML = c ? esc(c) + (esMes ? '' : `<small>${tu ? (tu.hora_inicio ? hora(tu.hora_inicio) + '–' + hora(tu.hora_fin) : esc(tu.nombre)) : ''}</small>`) : '+';
+  const tabla = td.closest('table');
+  tabla.querySelectorAll('tr.suma').forEach(r => r.remove());
+  tabla.querySelector('tbody').insertAdjacentHTML('beforeend', filasSuma(h._trabs, h._fechas));
+}
 async function pintarCelda(tid, f) {
   const h = st.hor, k = tid + '|' + f, antes = h.dias[k];
   if ((h.pincel || undefined) === antes) return;
   if (h.pincel) h.dias[k] = h.pincel; else delete h.dias[k];
-  pintarHor();
+  refrescarCelda(tid, f);
   const r = h.pincel ? await sb.from('horario_dias').upsert({ trabajador_id: tid, fecha: f, turno: h.pincel, actualizado_en: new Date().toISOString() }, { onConflict: 'trabajador_id,fecha' })
     : await sb.from('horario_dias').delete().eq('trabajador_id', tid).eq('fecha', f);
-  if (r.error) { if (antes) h.dias[k] = antes; else delete h.dias[k]; pintarHor(); alert('No se guardó: ' + errTxt(r.error)); }
+  if (r.error) { if (antes) h.dias[k] = antes; else delete h.dias[k]; refrescarCelda(tid, f); alert('No se guardó: ' + errTxt(r.error)); }
 }
 async function copiarSemana(trabs) {
   const h = st.hor, ant = masDias(h.lunes, -7);
