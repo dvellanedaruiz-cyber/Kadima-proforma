@@ -1225,7 +1225,10 @@ function paquetes(pid, n) {
   // precio mayorista: desde la cantidad del paquete, TODAS las unidades a ese precio (30 und → 30 a precio del paquete de 25)
   if (st.mayorista && st.mayorista.has(pid)) {
     const e = (st.escalas && st.escalas[pid] || []).filter(x => Number(x.desde) > 0 && n >= Number(x.desde)).sort((a, b) => b.desde - a.desde)[0];
-    return [e ? { cantidad: n, precio_unit: Number(e.precio), paq: null, may: Number(e.desde) } : { cantidad: n, precio_unit: base, paq: null }];
+    if (!e) return [{ cantidad: n, precio_unit: base, paq: null }];
+    // el total se redondea a 10 céntimos (19.56 → 19.60; 19.54 → 19.50) y el precio unitario se ajusta para cuadrar
+    const tot = Math.round(n * Number(e.precio) * 10 + 1e-9) / 10;
+    return [{ cantidad: n, precio_unit: Math.round(tot / n * 1e6) / 1e6, paq: null, may: Number(e.desde) }];
   }
   (st.escalas && st.escalas[pid] || []).slice().sort((a, b) => b.desde - a.desde).forEach(e => {
     const d = Number(e.desde), k = Math.floor(n / d);
