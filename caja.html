@@ -1544,6 +1544,8 @@ $('p-cancelar').onclick = () => $('m-pago').classList.add('oculto');
 $('p-confirmar').onclick = async () => {
   msg('p-error'); $('p-confirmar').disabled = true; $('p-confirmar').textContent = 'Guardando…';
   const serie = serieDe(st.doc);
+  // una sola serie para todos los equipos: antes de cada venta se trae el último número usado (si hay internet)
+  if (navigator.onLine) await actualizarNumeros();
   const numero = (st.ult[serie] || 0) + 1;
   const t = totales();
   const credito = st.doc === 'factura' && st.forma === 'credito';
@@ -1573,7 +1575,12 @@ $('p-confirmar').onclick = async () => {
   };
   let res, enCola = false;
   try {
-    const { data, error } = await sb.rpc('registrar_venta', { p: payload });
+    let { data, error } = await sb.rpc('registrar_venta', { p: payload });
+    // otro equipo usó el mismo número un instante antes: se toma el siguiente y se reintenta
+    for (let k = 0; error && /duplicate|duplicad|ya existe|23505/i.test((error.message || '') + (error.code || '')) && k < 3; k++) {
+      await actualizarNumeros(); payload.numero = (st.ult[serie] || 0) + 1 + k;
+      ({ data, error } = await sb.rpc('registrar_venta', { p: payload }));
+    }
     if (error) throw error;
     res = data;
   } catch (e) {
