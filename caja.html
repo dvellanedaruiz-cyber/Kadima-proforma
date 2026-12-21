@@ -2197,7 +2197,7 @@ function dibujarVentas() {
         <div class="s">${new Date(v.emitida_en).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})} · ${v.venta_pagos.map(p => NOMBRES_METODO[p.metodo]).join(' + ') || '—'}${v.clientes && v.clientes.num_doc !== '00000000' ? ' · ' + esc(v.clientes.nombre) : ''}
           · <span class="est-s ${v.estado_sunat}">${v.estado === 'anulada' ? 'ANULADA' : NOMBRE_SUNAT[v.estado_sunat]}</span></div></div>
       <b>${S(v.total)}</b>
-      <span style="display:flex;gap:6px">${v.estado !== 'anulada' ? `<button class="btn-sec" data-reimp="${v.id}" style="padding:6px 10px;font-size:13px" title="Volver a imprimir el ticket">🖨 Ticket</button>` : ''}<a class="btn-sec" href="comprobantes.html?venta=${v.id}" target="_blank" style="padding:6px 10px;font-size:13px;text-decoration:none">PDF</a>${v.estado === 'emitida' ? `<button class="btn-sec" data-anular="${v.id}" style="padding:6px 10px;font-size:13px">Anular</button>` : ''}</span>
+      <span style="display:flex;gap:6px">${v.estado !== 'anulada' ? `<button class="btn-sec" data-reimp="${v.id}" style="padding:6px 10px;font-size:13px" title="Volver a imprimir el ticket">🖨 Ticket</button>` : ''}<button class="btn-sec" data-pdf="${v.id}" style="padding:6px 10px;font-size:13px">PDF</button>${v.estado === 'emitida' ? `<button class="btn-sec" data-anular="${v.id}" style="padding:6px 10px;font-size:13px">Anular</button>` : ''}</span>
     </div>`).join('') : '<div class="vacio">No hay ventas.</div>';
 }
 // reimprimir el ticket de una venta del turno (con los datos guardados: productos, pagos, QR de SUNAT)
@@ -2223,8 +2223,22 @@ async function reimprimir(id, b) {
   });
   window.print();
 }
+// PDF: se genera en una página oculta y se descarga aquí mismo, sin abrir otra pestaña
+function descargarPdf(id, b) {
+  if (b.disabled) return;
+  b.disabled = true; const txt = b.textContent; b.textContent = 'Descargando…';
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:1200px;border:0';
+  f.src = `comprobantes.html?venta=${id}`;
+  const fin = ok => { window.removeEventListener('message', oir); clearTimeout(t); setTimeout(() => f.remove(), 3000); b.disabled = false; b.textContent = txt; if (!ok) msg('vt-error', 'No se pudo descargar el PDF. Inténtalo otra vez.'); };
+  const oir = e => { if (e.origin === location.origin && e.data && e.data.kadimaPdf == id) fin(e.data.ok !== false); };
+  const t = setTimeout(() => fin(false), 25000);
+  window.addEventListener('message', oir);
+  document.body.appendChild(f);
+}
 $('vt-lista').onclick = e => {
   const r = e.target.closest('[data-reimp]'); if (r) return reimprimir(r.dataset.reimp, r);
+  const pd = e.target.closest('[data-pdf]'); if (pd) return descargarPdf(pd.dataset.pdf, pd);
   const id = e.target.dataset.anular; if (!id) return;
   const v = st.ventasTurno.find(x => x.id == id);
   st.anulando = v;

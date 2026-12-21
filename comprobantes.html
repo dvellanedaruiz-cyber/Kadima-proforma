@@ -210,7 +210,11 @@ async function iniciar() {
   const h = hoyLima(); $('f-desde').value = h; $('f-hasta').value = h;
   const id = new URLSearchParams(location.search).get('venta');
   await buscar(id);
-  if (id) descargar(Number(id));
+  if (id) {
+    let ok = true; try { await descargar(Number(id)); } catch (e) { ok = false; }
+    // abierto desde la caja (oculto): avisar que el PDF ya se descargó
+    if (window.parent !== window) window.parent.postMessage({ kadimaPdf: Number(id), ok }, location.origin);
+  }
 }
 
 // ===== Búsqueda =====
