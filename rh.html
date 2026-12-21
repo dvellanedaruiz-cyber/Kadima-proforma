@@ -700,6 +700,14 @@ function tituloSemana(l) {
   return l.getMonth() === f.getMonth() ? `Semana del ${l.getDate()} al ${f.getDate()} de ${MESES[l.getMonth()]}` : `Del ${l.getDate()} de ${MESES[l.getMonth()]} al ${f.getDate()} de ${MESES[f.getMonth()]}`;
 }
 function pintarHor() {
+  // al repintar (por ejemplo al tocar una casilla) se conserva dónde estaba la persona: sin saltos arriba
+  const w0 = $('main').querySelector('.hor-wrap'), pos = w0 ? [w0.scrollTop, w0.scrollLeft] : null, py = window.scrollY;
+  pintarHor0();
+  const w1 = $('main').querySelector('.hor-wrap');
+  if (w1 && pos) { w1.scrollTop = pos[0]; w1.scrollLeft = pos[1]; }
+  window.scrollTo(0, py);
+}
+function pintarHor0() {
   const h = st.hor, hoy = iso(new Date());
   const fechas = fechasHor(), esMes = h.vista === 'mes', ult = fechas[fechas.length - 1];
   const trabs = st.trab.filter(t => t.activo && (!h.area || t.area === h.area) && (!t.fecha_ingreso || t.fecha_ingreso <= ult));
