@@ -2203,11 +2203,10 @@ function dibujarVentas() {
 async function reimprimir(id, b) {
   b.disabled = true; const txt = b.textContent; b.textContent = '…'; msg('vt-error');
   const { data: v, error } = await sb.from('ventas')
-    .select('id,tipo_doc,serie,numero,emitida_en,total,op_gravada,igv,descuento,retencion_monto,codigo_hash,cadena_qr,contado_credito,usuario_id,venta_cuotas(cuota,fecha_pago,importe),clientes(num_doc,nombre),venta_items(descripcion,cantidad,precio_unit,importe,productos(nombre,unidad_medida)),venta_pagos(metodo,monto)')
+    .select('id,tipo_doc,serie,numero,emitida_en,total,op_gravada,igv,descuento,retencion_monto,codigo_hash,cadena_qr,contado_credito,venta_cuotas(cuota,fecha_pago,importe),clientes(num_doc,nombre),venta_items(descripcion,cantidad,precio_unit,importe,productos(nombre,unidad_medida)),venta_pagos(metodo,monto)')
     .eq('id', id).single();
   b.disabled = false; b.textContent = txt;
   if (error) return msg('vt-error', errorTexto(error));
-  const u = (leer('usuarios') || []).find(x => x.id === v.usuario_id);
   const cl = v.clientes || {}, generico = !cl.num_doc || cl.num_doc === '00000000';
   armarTicket({
     doc: v.tipo_doc, serie: v.serie, numero: v.numero, total: v.total, op_gravada: v.op_gravada, igv: v.igv,
@@ -2219,7 +2218,7 @@ async function reimprimir(id, b) {
     cuotas: v.contado_credito === 'credito' ? (v.venta_cuotas || []).slice().sort((a, b) => a.cuota - b.cuota) : null,
     qr: v.cadena_qr, hash: v.codigo_hash, provisional: false,
     cliente: generico ? { num_doc: '', nombre: '' } : { num_doc: cl.num_doc, nombre: cl.nombre },
-    fecha: new Date(v.emitida_en), cajero: u ? u.nombre : st.usuario.nombre,
+    fecha: new Date(v.emitida_en), cajero: st.usuario.nombre,
   });
   window.print();
 }
