@@ -101,6 +101,10 @@ table.hor td.c.lleno{border:0;color:#fff}
 table.hor td.c small{display:block;font-weight:500;font-size:10.5px;opacity:.9}
 table.hor td.c.hoy{box-shadow:inset 0 0 0 2px #f2a900}
 table.hor tr.tot td{font-size:11.5px;color:var(--muted);text-align:center;padding-top:8px}
+/* fila de días y columna de nombres inmovilizadas (como en Excel) */
+.tablawrap.hor-wrap{overflow:auto;max-height:calc(100vh - 150px)}
+table.hor tr:first-child th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 2px 0 var(--borde)}
+table.hor tr:first-child th:first-child{z-index:3}
 table.hor.mes{border-spacing:2px;min-width:0}
 table.hor.mes th{padding:2px 0;font-size:11px;min-width:30px}
 table.hor.mes th.fin{color:var(--vino)}
@@ -718,7 +722,7 @@ function pintarHor() {
         <div class="pinceles" id="h-pinc">${st.turnos.filter(t => t.activo).map(t => `<button data-p="${esc(t.codigo)}" class="${h.pincel === t.codigo ? 'on' : ''}" style="background:${esc(t.color)}">${esc(t.codigo)} <small>${esc(t.nombre)}${t.hora_inicio ? ' ' + hora(t.hora_inicio) + '–' + hora(t.hora_fin) : ''}</small></button>`).join('')}<button data-p="" class="borrar ${h.pincel === '' ? 'on' : ''}">⌫ Borrar</button></div>
       </div>
       <p class="ayuda">Elige un turno arriba y toca las casillas para pintarlo. Se guarda al instante.</p>
-      ${trabs.length ? `<div class="tablawrap"><table class="hor ${esMes ? 'mes' : ''}">
+      ${trabs.length ? `<div class="tablawrap hor-wrap"><table class="hor ${esMes ? 'mes' : ''}">
         <tr><th></th>${fechas.map(f => { const d = diaSem(f); return `<th class="${f === hoy ? 'hoy' : ''} ${d === 'Dom' ? 'fin' : ''}">${esMes ? d.slice(0, 2) : d}<br><span style="font-size:${esMes ? 13 : 15}px;color:${f === hoy ? 'var(--vino)' : 'var(--txt)'}">${deIso(f).getDate()}</span></th>`; }).join('')}</tr>
         ${grupos.map(([n, ts]) => (grupos.length > 1 ? `<tr class="area"><td colspan="${fechas.length + 1}">${esc(n)}</td></tr>` : '') + ts.map(t => `<tr><td class="p">${esc(t.nombre_corto)}<small>${esc(t.cargo || t.codigo)}</small></td>${fechas.map(f => celda(t, f)).join('')}</tr>`).join('')).join('')}
         ${trabajo.map(tu => `<tr class="suma"><td><b style="color:${esc(tu.color)}">${esc(tu.codigo)}</b> ${esc(tu.nombre)}</td>${fechas.map(f => { const k = trabs.filter(t => h.dias[t.id + '|' + f] === tu.codigo).length; return `<td style="color:${k ? esc(tu.color) : '#ccc'}">${k}</td>`; }).join('')}</tr>`).join('')}
