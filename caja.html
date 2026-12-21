@@ -236,13 +236,14 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
   @page{size:80mm auto;margin:0}
   html,body{width:72mm!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff!important;height:auto!important;overflow:visible!important}
   body>*:not(#ticket){display:none!important}
-  #ticket{display:block!important;width:72mm;padding:2mm 1mm 3mm;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.25;color:#000;background:#fff;font-weight:600}
+  #ticket{display:block!important;width:72mm;margin:0 auto;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;padding:2mm 1mm 3mm;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.25;color:#000;background:#fff;font-weight:600}
   #ticket .c{text-align:center}
   #ticket hr{border:none;border-top:1.5px dashed #000;margin:5px 0}
   #ticket table{width:100%;border-collapse:collapse;font-size:13px}
   #ticket td{vertical-align:top;padding:1px 0}
   #ticket td.r{text-align:right;white-space:nowrap;padding-left:6px}
   #ticket svg{width:32mm;height:32mm}
+  #ticket .hash{font-size:10px;font-weight:500;word-break:break-all}
 }
 
 /* Tablet vertical y celular */
@@ -1724,7 +1725,7 @@ function armarTicket(v) {
     ${v.retencion > 0 ? `<table><tr><td>Retención 3%</td><td class="r">- ${S(v.retencion)}</td></tr><tr><td><b>Neto a pagar</b></td><td class="r"><b>${S((v.total - v.retencion))}</b></td></tr></table><hr>` : ''}
     ${v.cuotas ? `<div><b>Forma de pago: CRÉDITO</b></div><table>${v.cuotas.map((c, i) => `<tr><td>Cuota ${i + 1} · vence ${c.fecha_pago.split('-').reverse().join('/')}</td><td class="r">${S(c.importe)}</td></tr>`).join('')}</table><hr>`
       : `<table>${pagos}${vuelto > 0 ? `<tr><td>Vuelto</td><td class="r">${S(vuelto)}</td></tr>` : ''}</table><hr>`}
-    ${v.qr ? `<div class="c">${qrSvg(v.qr)}<br>Hash: ${esc(v.hash || '')}</div><hr>` : ''}
+    ${v.qr ? `<div class="c">${qrSvg(v.qr)}<br><span class="hash">Hash: ${esc(v.hash || '')}</span></div><hr>` : ''}
     <div class="c">${v.provisional ? 'Ticket provisional: venta hecha sin internet. El comprobante con su número se emite solo al volver la conexión.' : v.doc === 'nota_venta' ? 'Documento interno. No válido como comprobante de pago.' : 'Representación impresa del comprobante electrónico.'}<br>¡Gracias por tu compra!</div>`;
 }
 
