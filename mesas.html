@@ -1121,6 +1121,11 @@ async function alternarFav(p) {
 // precios por PAQUETE (bocaditos): 30 und = paquete de 25 a su precio + 5 sueltas a precio unitario
 function paquetes(p, n) {
   const out = [];
+  // precio mayorista: desde la cantidad del paquete, TODAS las unidades a ese precio
+  if (p.escala_modo === 'mayorista') {
+    const e = (Array.isArray(p.precios_escala) ? p.precios_escala : []).filter(x => Number(x.desde) > 0 && n >= Number(x.desde)).sort((a, b) => b.desde - a.desde)[0];
+    return [e ? { cantidad: n, precio_unit: Number(e.precio), paq: null, may: Number(e.desde) } : { cantidad: n, precio_unit: Number(p.precio_venta), paq: null }];
+  }
   (Array.isArray(p.precios_escala) ? p.precios_escala : []).slice().sort((a, b) => b.desde - a.desde).forEach(e => {
     const d = Number(e.desde), k = Math.floor(n / d);
     if (d > 0 && k > 0) { out.push({ cantidad: k * d, precio_unit: Number(e.precio), paq: d, k }); n -= k * d; }
@@ -1129,7 +1134,7 @@ function paquetes(p, n) {
   return out;
 }
 const conPaquetes = p => p && !p.precio_libre && Array.isArray(p.precios_escala) && p.precios_escala.length;
-const txtPaq = ps => ps.map(x => x.paq ? `${x.k > 1 ? x.k + '×' : ''}paq. ${x.paq} a ${S(x.precio_unit)}` : `${x.cantidad} sueltas a ${S(x.precio_unit)}`).join(' + ');
+const txtPaq = ps => ps.map(x => x.may ? `${x.cantidad} a precio mayorista ${S(x.precio_unit)} c/u` : x.paq ? `${x.k > 1 ? x.k + '×' : ''}paq. ${x.paq} a ${S(x.precio_unit)}` : `${x.cantidad} sueltas a ${S(x.precio_unit)}`).join(' + ');
 // cada línea por enviar: si el producto tiene paquetes, se calcula su total y su detalle
 function aplicarEscalas() {
   st.envio.forEach(l => {
@@ -1145,7 +1150,7 @@ function pintarEnvio() {
   const n = st.envio.reduce((a, l) => a + (l.granel ? 1 : l.cantidad), 0), tot = st.envio.reduce((a, l) => a + l.total, 0);
   $('dm-envbar').classList.toggle('oculto', !st.envio.length);
   $('dm-pend').innerHTML = st.envio.length ? `<div class="pend"><h4><span>⏳ Por enviar (${n})</span><span>${S(tot)}</span></h4>
-    ${st.envio.map((l, i) => `<div class="ln" data-ed="${i}" title="Tocar para editar"><span class="q">${qTxt(l.producto_id, l.cantidad)}</span><span><b>${esc(l.nombre)}</b>${l.paqs && l.paqs.some(x => x.paq) ? `<span class="nt" style="color:#1e7d3a">${txtPaq(l.paqs)}</span>` : ''}${l.extras && l.extras.length ? `<span class="nt" style="color:var(--azul)">${esc(extrasTxt(l))}</span>` : ''}${l.nota ? `<span class="nt">→ ${esc(l.nota)}</span>` : ''}</span><span>${S(l.total)}</span></div>`).join('')}
+    ${st.envio.map((l, i) => `<div class="ln" data-ed="${i}" title="Tocar para editar"><span class="q">${qTxt(l.producto_id, l.cantidad)}</span><span><b>${esc(l.nombre)}</b>${l.paqs && l.paqs.some(x => x.paq || x.may) ? `<span class="nt" style="color:#1e7d3a">${txtPaq(l.paqs)}</span>` : ''}${l.extras && l.extras.length ? `<span class="nt" style="color:var(--azul)">${esc(extrasTxt(l))}</span>` : ''}${l.nota ? `<span class="nt">→ ${esc(l.nota)}</span>` : ''}</span><span>${S(l.total)}</span></div>`).join('')}
     ${st.notaOrden ? `<div class="notaord" id="dm-notaver">📝 ${esc(st.notaOrden)}</div>` : ''}</div>` : '';
   $('dm-notaord').textContent = st.notaOrden ? '📝 Nota ✓' : '📝 Nota';
   const hayCocina = st.envio.some(l => l.area === 'cocina');

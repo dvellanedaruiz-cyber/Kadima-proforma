@@ -653,6 +653,11 @@ function formProducto(p, alGuardar) {
         <label class="check" style="margin-top:6px;font-size:13px"><input type="checkbox" id="f-libre" ${p.precio_libre ? 'checked' : ''}> Precio libre: la cajera lo escribe al cobrar</label>
         <div id="f-esc-box" style="margin-top:10px;background:#faf7f4;border:1px solid var(--borde);border-radius:10px;padding:8px 10px">
           <div style="font-weight:700;font-size:13px">Precios por paquete <span style="font-weight:400;color:var(--gris)">(opcional). Ej. pan: 3 und por S/ 1.00 y 2 und por S/ 0.70 → 5 panes = S/ 1.70. Bocaditos: 25 und por S/ 13.75. Se arman primero los paquetes más grandes y el resto va al precio de venta.</span></div>
+          <div style="margin-top:6px;font-size:13px">Cómo se cobra:
+            <select id="f-esc-modo" style="width:auto;padding:4px 6px;font-size:13px">
+              <option value="paquete" ${p.escala_modo !== 'mayorista' ? 'selected' : ''}>📦 Por paquetes (30 und = paquete de 25 + 5 sueltas)</option>
+              <option value="mayorista" ${p.escala_modo === 'mayorista' ? 'selected' : ''}>🏷 Precio mayorista (desde 25 und, TODAS a precio del paquete)</option>
+            </select></div>
           <div id="f-esc" style="margin-top:6px"></div>
           <button type="button" class="btn-sec" id="f-esc-mas" style="margin-top:6px;padding:5px 10px;font-size:13px">+ Agregar paquete</button>
         </div></div>
@@ -834,13 +839,18 @@ function formProducto(p, alGuardar) {
     if (new Set(escOk.map(e => e.desde)).size !== escOk.length) return $('f-err').textContent = 'Hay dos paquetes del mismo tamaño.';
     escOk.sort((a, b) => a.desde - b.desde);
     if (escOk.length || (p && 'precios_escala' in p)) reg.precios_escala = escOk.length ? escOk : null;
+    // mayorista: al llegar a la cantidad del paquete, todas las unidades van a ese precio (sin sueltas)
+    if (escOk.length || (p && 'escala_modo' in p)) reg.escala_modo = $('f-esc-modo').value;
     if (modo === 'porcion' && (!reg.producto_padre_id || !reg.porciones_por_unidad)) return $('f-err').textContent = 'Para porción indica el producto entero y cuántas porciones salen.';
     const presOk = pres.filter(x => String(x.nombre).trim() || x.factor !== '');
     if (presOk.some(x => !String(x.nombre).trim() || !(Number(x.factor) > 0))) return $('f-err').textContent = 'Cada presentación necesita nombre y cuánto trae (mayor a 0).';
     let res;
     if (n) res = await sb.from('productos').insert(reg).select().single();
-    else res = await sb.from('productos').update(reg).eq('id', p.id).select().single();
-    if (res.error) return $('f-err').textContent = /duplicate|unique/i.test(res.error.message) ? 'Ese código ya existe.' : errTxt(res.error);
+    else res = await sb.from('productos').update(reg).eq('id', p.id).select().maybeSingle();
+    if (res.error) return $('f-err').textContent = /duplicate|unique/i.test(res.error.message) ? 'Ese código ya existe.' : /escala_modo/.test(res.error.message) ? 'Falta correr 91_precio_mayorista.sql en Supabase.' : errTxt(res.error);
+    // sin error pero sin fila: la cuenta conectada no tiene permiso para modificar productos
+    if (!res.data) { const ses = await sb.auth.getSession(); const mail = ses.data.session?.user?.email;
+      return $('f-err').textContent = `No se guardó: ${mail ? 'la cuenta ' + mail : 'esta sesión (no has iniciado sesión)'} no tiene permiso para editar productos. Entra con la cuenta administradora (admin@kadima.pe).`; }
     // presentaciones
     if (presOk.length || presQuitadas.length) {
       const pid = res.data.id;

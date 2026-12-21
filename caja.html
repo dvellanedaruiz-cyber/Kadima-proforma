@@ -915,6 +915,9 @@ async function abrirPos() {
     st.productos = await conCopia('productos', () => sb.from('productos').select('id,codigo,nombre,precio_venta,precio_libre,unidad_medida,tipo_item,afecto_igv,categoria_id,area_preparacion,favorito').eq('vendible', true).eq('activo', true).order('nombre'));
     st.escalas = {};
     try { (await conCopia('escalas', () => sb.from('productos').select('id,precios_escala').not('precios_escala', 'is', null))).forEach(x => { if (Array.isArray(x.precios_escala) && x.precios_escala.length) st.escalas[x.id] = x.precios_escala; }); } catch (e) {}
+    // productos con precio mayorista (si no se corrió 91, no hay ninguno)
+    st.mayorista = new Set();
+    try { (await conCopia('mayorista', () => sb.from('productos').select('id').eq('escala_modo', 'mayorista'))).forEach(x => st.mayorista.add(x.id)); } catch (e) {}
     const cats = await conCopia('categorias', () => sb.from('categorias').select('id,nombre,categoria_principal').order('nombre'));
     st.canales = await conCopia('canales', () => sb.from('canales').select('id,nombre').order('id'));
     st.conceptos = await conCopia('conceptos', () => sb.from('productos').select('id,codigo,nombre').in('codigo', ['SV-900', 'SV-901'])).catch(() => []);
@@ -1055,7 +1058,7 @@ function totalCant() {
   const n = Math.round(Number($('ct-n').value || 0));
   [...$('ct-chips').children].forEach(b => b.classList.toggle('activa', Number(b.dataset.n) === n));
   const ps = n > 0 ? paquetes(cantDe.id, n) : [];
-  $('ct-total').innerHTML = n > 0 ? `${n} und · ${S(totalPaquetes(cantDe.id, n))}<div style="font-size:13px;font-weight:600;color:var(--gris);margin-top:2px">${ps.map(x => x.paq ? `${x.k > 1 ? x.k + ' × ' : ''}paquete ${x.paq} a ${S(x.precio_unit)}` : `${x.cantidad} sueltas a ${S(x.precio_unit)}`).join(' + ')}</div>` : S(0);
+  $('ct-total').innerHTML = n > 0 ? `${n} und · ${S(totalPaquetes(cantDe.id, n))}<div style="font-size:13px;font-weight:600;color:var(--gris);margin-top:2px">${ps.map(x => x.may ? `${x.cantidad} a precio mayorista (desde ${x.may}) ${S(x.precio_unit)} c/u` : x.paq ? `${x.k > 1 ? x.k + ' × ' : ''}paquete ${x.paq} a ${S(x.precio_unit)}` : `${x.cantidad} sueltas a ${S(x.precio_unit)}`).join(' + ')}</div>` : S(0);
 }
 $('ct-n').oninput = totalCant;
 $('ct-n').onkeydown = e => { if (e.key === 'Enter') $('ct-ok').click(); };
@@ -1219,6 +1222,11 @@ $('c-canal').onchange = () => canalVenta($('c-canal').value);
 // Se arman los paquetes más grandes primero (75 = 50 + 25).
 function paquetes(pid, n) {
   const p = st.productos.find(x => x.id === pid), base = p ? Number(p.precio_venta) : 0, out = [];
+  // precio mayorista: desde la cantidad del paquete, TODAS las unidades a ese precio (30 und → 30 a precio del paquete de 25)
+  if (st.mayorista && st.mayorista.has(pid)) {
+    const e = (st.escalas && st.escalas[pid] || []).filter(x => Number(x.desde) > 0 && n >= Number(x.desde)).sort((a, b) => b.desde - a.desde)[0];
+    return [e ? { cantidad: n, precio_unit: Number(e.precio), paq: null, may: Number(e.desde) } : { cantidad: n, precio_unit: base, paq: null }];
+  }
   (st.escalas && st.escalas[pid] || []).slice().sort((a, b) => b.desde - a.desde).forEach(e => {
     const d = Number(e.desde), k = Math.floor(n / d);
     if (d > 0 && k > 0) { out.push({ cantidad: k * d, precio_unit: Number(e.precio), paq: d, k }); n -= k * d; }
@@ -1242,7 +1250,7 @@ function aplicarEscalas() {
   st.carrito.forEach(l => {
     if (!(l.producto_id in tot) || l.libre || l.fijo || l.bloq || l.nota) return nuevo.push(l);
     if (primero[l.producto_id] !== l) return;   // las demás líneas del mismo producto se juntan aquí
-    paquetes(l.producto_id, tot[l.producto_id]).forEach(x => nuevo.push({ ...l, cantidad: x.cantidad, precio_unit: x.precio_unit, paq: x.paq, k: x.k }));
+    paquetes(l.producto_id, tot[l.producto_id]).forEach(x => nuevo.push({ ...l, cantidad: x.cantidad, precio_unit: x.precio_unit, paq: x.paq, k: x.k, may: x.may }));
   });
   st.carrito = nuevo;
 }
@@ -1250,7 +1258,7 @@ function dibujarCarrito() {
   aplicarEscalas();
   $('carrito').innerHTML = st.carrito.length ? st.carrito.map((l, i) => `
     <div class="linea">
-      <div><div class="n">${esc(l.nombre)} ${l.fijo || l.bloq ? '' : `<button data-nota="${i}" title="Agregar nota para cocina">nota</button>`}</div>${l.nota ? `<div class="nota">→ ${esc(l.nota)}</div>` : ''}<div class="u">${GRANEL[l.unidad] ? `${S((l.base || l.precio_unit) / 10)} /100 ${GRANEL[l.unidad].sub}${l.porMonto ? ' · por monto' : ''}` : l.libre ? `<button data-precio="${i}" title="Cambiar precio">${S(l.precio_unit)} c/u ✎</button>` : `${S(l.precio_unit)} c/u${l.paq ? ` <b style="color:#1e7d3a">· ${l.k > 1 ? l.k + ' paquetes' : 'paquete'} de ${l.paq}</b>` : (st.escalas && st.escalas[l.producto_id] && !l.libre && !l.fijo ? ' <span style="color:var(--gris)">· sueltas</span>' : '')}`}</div></div>
+      <div><div class="n">${esc(l.nombre)} ${l.fijo || l.bloq ? '' : `<button data-nota="${i}" title="Agregar nota para cocina">nota</button>`}</div>${l.nota ? `<div class="nota">→ ${esc(l.nota)}</div>` : ''}<div class="u">${GRANEL[l.unidad] ? `${S((l.base || l.precio_unit) / 10)} /100 ${GRANEL[l.unidad].sub}${l.porMonto ? ' · por monto' : ''}` : l.libre ? `<button data-precio="${i}" title="Cambiar precio">${S(l.precio_unit)} c/u ✎</button>` : `${S(l.precio_unit)} c/u${l.may ? ` <b style="color:#1e7d3a">· precio mayorista</b>` : l.paq ? ` <b style="color:#1e7d3a">· ${l.k > 1 ? l.k + ' paquetes' : 'paquete'} de ${l.paq}</b>` : (st.escalas && st.escalas[l.producto_id] && !l.libre && !l.fijo ? ' <span style="color:var(--gris)">· sueltas</span>' : '')}`}</div></div>
       ${l.fijo || l.bloq ? '<div class="cant"><span>' + l.cantidad + '</span></div>' : GRANEL[l.unidad] ? `<div class="cant"><button data-i="${i}" data-a="x" title="Quitar">✕</button><button data-peso="${i}" style="width:auto;padding:0 8px">${fmtCant(l)} ✎</button></div>` : `<div class="cant"><button data-i="${i}" data-a="-">−</button><span>${l.cantidad}</span><button data-i="${i}" data-a="+">+</button></div>`}
       <div class="imp">${S(l.cantidad * l.precio_unit)}</div>
     </div>`).join('') : '<div class="vacio">Toca un producto para agregarlo.</div>';
