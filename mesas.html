@@ -376,6 +376,21 @@ label{display:block;font-size:12.5px;color:var(--gris);font-weight:600;margin-bo
     <button class="btn-sec" id="pr-imprimir" style="width:100%;margin-top:10px">🖨️ Imprimir</button>
   </div>
 </div>
+<!-- ===== GRANEL (jamonada, queso…): por peso o por monto, como en la caja ===== -->
+<div class="modal oculto" id="m-peso" style="z-index:70">
+  <div class="caja">
+    <h3 id="ps-titulo"></h3>
+    <p id="ps-sub" style="color:var(--gris);margin:-4px 0 12px"></p>
+    <div class="tabs" id="ps-modo" style="margin-bottom:12px"><button data-m="peso" class="activa">⚖️ Por peso</button><button data-m="monto">💵 Por monto</button></div>
+    <div id="ps-w-peso"><label id="ps-label">Gramos</label><input id="ps-gramos" type="number" min="0" step="10" inputmode="numeric" placeholder="Otro peso, ej. 180" style="font-size:18px">
+      <div class="chipsg" id="ps-chips" style="grid-template-columns:repeat(4,1fr);margin-top:10px"></div></div>
+    <div id="ps-w-monto" class="oculto"><label>Monto (S/)</label><input id="ps-monto" type="number" min="0" step="0.10" inputmode="decimal" placeholder="Ej. 2.00" style="font-size:18px">
+      <div class="chipsg" id="ps-chips-m" style="grid-template-columns:repeat(4,1fr);margin-top:10px"><button data-s="2">S/ 2</button><button data-s="3">S/ 3</button><button data-s="5">S/ 5</button><button data-s="10">S/ 10</button></div></div>
+    <div id="ps-total" style="font-size:26px;font-weight:800;margin:14px 0"></div>
+    <div class="fila"><button class="btn-sec" id="ps-cancelar" style="padding:14px;font-size:16px">Cancelar</button><button class="btn" id="ps-ok" style="padding:14px;font-size:16px">Agregar</button></div>
+    <div id="ps-error" style="color:var(--mal,#b00020);margin-top:8px;font-weight:600"></div>
+  </div>
+</div>
 <!-- ===== AVISOS Y PREGUNTAS (en la misma pantalla, sin ventanas del navegador) ===== -->
 <div class="modal oculto" id="m-dlg" style="z-index:95">
   <div class="caja" style="max-width:460px">
@@ -404,6 +419,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const errTxt = e => { const m = (e && (e.message || e.error_description)) || String(e); return /fetch|network/i.test(m) ? 'Sin conexión a internet.' : /Invalid login/i.test(m) ? 'Correo o contraseña incorrectos.' : /relation "public.mesas"|mesas/.test(m) && /exist/.test(m) ? 'Falta correr 54_mesas.sql en Supabase.' : m; };
 const S = n => 'S/ ' + Number(n || 0).toFixed(2);
 const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+// productos al granel (jamonada, queso…): precio por kilo; la cantidad se guarda en kg
+const GRANEL = { Kilo: { u: 'kg', sub: 'g', label: 'Gramos' }, Litro: { u: 'L', sub: 'ml', label: 'Mililitros' } };
+const granelDe = pid => { const p = (st.productos || []).find(x => x.id === pid); return p ? GRANEL[p.unidad_medida] : null; };
+// "150 g" para granel, "2×" para el resto
+const qTxt = (pid, c) => { const g = granelDe(pid); return g ? `${Math.round(Number(c) * 1000)} ${g.sub}` : `${Number(c)}×`; };
 const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const minDesde = t => Math.max(0, Math.floor((Date.now() - new Date(t)) / 60000));
@@ -715,7 +735,7 @@ function pintarDetalle() {
   // los extras se muestran debajo de su plato
   const orden = []; its.filter(i => !i.extra_de || !its.some(x => x.id === i.extra_de)).forEach(i => { orden.push(i); its.filter(x => x.extra_de === i.id).forEach(x => orden.push(x)); });
   $('dm-items').innerHTML = its.length ? orden.map(i => `<div class="it ${i.extra_de ? 'extra' : ''}">
-      <span class="q">${i.extra_de ? '↳' : ''}${Number(i.cantidad)}×</span>
+      <span class="q">${i.extra_de ? '↳' : ''}${qTxt(i.producto_id, i.cantidad)}</span>
       <span><span class="n">${i.extra_de ? '+ ' : ''}${esc(i.productos?.nombre)}</span> <span class="est ${i.estado_cocina}">${EST[i.estado_cocina] || ''}</span>
         ${i.nota ? `<br><span class="nota">${esc(i.nota)}</span>` : ''}${i.obs_envio ? `<br><span class="nota">📝 ${esc(i.obs_envio)}</span>` : ''}
         <span class="acc">${i.estado_cocina !== 'entregado' ? `<button data-obs="${i.id}">✎ obs.</button>` : ''}<button data-anu="${i.id}">✕ anular</button></span></span>
@@ -819,6 +839,7 @@ $('dm-prods').onclick = async e => {
   const b = e.target.closest('[data-p]'); if (!b) return;
   const p = st.productos.find(x => x.id === Number(b.dataset.p));
   if (st.editFav) return alternarFav(p);
+  if (GRANEL[p.unidad_medida] && !p.precio_libre && Number(p.precio_venta) > 0) return pedirPeso(p);
   let precio = Number(p.precio_venta || 0);
   if (p.precio_libre || !(precio > 0)) { const v = await pedirTexto(`Precio de ${p.nombre} (S/):`, '', { num: true, si: 'Agregar' }); if (v === null) return; precio = Number(String(v).replace(',', '.')); if (!(precio > 0)) return; }
   const l = { producto_id: p.id, nombre: p.nombre, precio_unit: precio, cantidad: 1, chips: [], texto: '', area: p.area_preparacion };
@@ -1046,7 +1067,7 @@ function confirmarEnvio() {
   if (!st.envio.length) return;
   const coc = st.envio.some(l => l.area === 'cocina'), mesa = cuentaActual()?.mesa || st.actual?.nombre || '';
   $('ce-tit').textContent = `${coc ? '¿Enviar a cocina?' : '¿Agregar a la cuenta?'}${mesa ? ' · ' + mesa : ''}`;
-  $('ce-lista').innerHTML = st.envio.map(l => `<div style="padding:4px 0;border-bottom:1px solid var(--borde)"><b>${l.cantidad}×</b> ${esc(l.nombre)}${l.area === 'cocina' ? ' <span style="font-size:13px;color:var(--gris)">· cocina</span>' : ''}${l.extras && l.extras.length ? `<div style="font-size:14px;color:var(--azul);margin-left:28px">${esc(extrasTxt(l))}</div>` : ''}${l.nota ? `<div style="font-size:14px;color:var(--gris);margin-left:28px">» ${esc(l.nota)}</div>` : ''}</div>`).join('')
+  $('ce-lista').innerHTML = st.envio.map(l => `<div style="padding:4px 0;border-bottom:1px solid var(--borde)"><b>${qTxt(l.producto_id, l.cantidad)}</b> ${esc(l.nombre)}${l.area === 'cocina' ? ' <span style="font-size:13px;color:var(--gris)">· cocina</span>' : ''}${l.extras && l.extras.length ? `<div style="font-size:14px;color:var(--azul);margin-left:28px">${esc(extrasTxt(l))}</div>` : ''}${l.nota ? `<div style="font-size:14px;color:var(--gris);margin-left:28px">» ${esc(l.nota)}</div>` : ''}</div>`).join('')
     + (st.notaOrden ? `<div style="margin-top:8px;font-size:15px">📝 ${esc(st.notaOrden)}</div>` : '');
   $('ce-si').textContent = coc ? '✓ Sí, enviar a cocina' : '✓ Sí, agregar';
   $('ce-si').disabled = true; setTimeout(() => $('ce-si').disabled = false, 400);   // evita que un toque doble lo confirme sin leer
@@ -1114,16 +1135,17 @@ function aplicarEscalas() {
   st.envio.forEach(l => {
     const p = st.productos.find(x => x.id === l.producto_id);
     const ext = (l.extras || []).reduce((a, e) => a + e.cant * e.precio_unit, 0) * l.cantidad;
+    if (l.granel) { l.paqs = null; l.total = l.monto; return; }
     if (!conPaquetes(p)) { l.paqs = null; l.total = l.cantidad * l.precio_unit + ext; return; }
     l.paqs = paquetes(p, l.cantidad); l.total = l.paqs.reduce((a, x) => a + x.cantidad * x.precio_unit, 0) + ext;
   });
 }
 function pintarEnvio() {
   aplicarEscalas();
-  const n = st.envio.reduce((a, l) => a + l.cantidad, 0), tot = st.envio.reduce((a, l) => a + l.total, 0);
+  const n = st.envio.reduce((a, l) => a + (l.granel ? 1 : l.cantidad), 0), tot = st.envio.reduce((a, l) => a + l.total, 0);
   $('dm-envbar').classList.toggle('oculto', !st.envio.length);
   $('dm-pend').innerHTML = st.envio.length ? `<div class="pend"><h4><span>⏳ Por enviar (${n})</span><span>${S(tot)}</span></h4>
-    ${st.envio.map((l, i) => `<div class="ln" data-ed="${i}" title="Tocar para editar"><span class="q">${l.cantidad}×</span><span><b>${esc(l.nombre)}</b>${l.paqs && l.paqs.some(x => x.paq) ? `<span class="nt" style="color:#1e7d3a">${txtPaq(l.paqs)}</span>` : ''}${l.extras && l.extras.length ? `<span class="nt" style="color:var(--azul)">${esc(extrasTxt(l))}</span>` : ''}${l.nota ? `<span class="nt">→ ${esc(l.nota)}</span>` : ''}</span><span>${S(l.total)}</span></div>`).join('')}
+    ${st.envio.map((l, i) => `<div class="ln" data-ed="${i}" title="Tocar para editar"><span class="q">${qTxt(l.producto_id, l.cantidad)}</span><span><b>${esc(l.nombre)}</b>${l.paqs && l.paqs.some(x => x.paq) ? `<span class="nt" style="color:#1e7d3a">${txtPaq(l.paqs)}</span>` : ''}${l.extras && l.extras.length ? `<span class="nt" style="color:var(--azul)">${esc(extrasTxt(l))}</span>` : ''}${l.nota ? `<span class="nt">→ ${esc(l.nota)}</span>` : ''}</span><span>${S(l.total)}</span></div>`).join('')}
     ${st.notaOrden ? `<div class="notaord" id="dm-notaver">📝 ${esc(st.notaOrden)}</div>` : ''}</div>` : '';
   $('dm-notaord').textContent = st.notaOrden ? '📝 Nota ✓' : '📝 Nota';
   const hayCocina = st.envio.some(l => l.area === 'cocina');
@@ -1133,7 +1155,57 @@ function pintarEnvio() {
 $('dm-pend').onclick = e => {
   if (e.target.closest('#dm-notaver')) return $('dm-notaord').click();
   const r = e.target.closest('[data-ed]'); if (!r) return;
-  const i = Number(r.dataset.ed); abrirProducto(st.envio[i], i);
+  const i = Number(r.dataset.ed);
+  if (st.envio[i].granel) return pedirPeso(st.productos.find(x => x.id === st.envio[i].producto_id), i);
+  abrirProducto(st.envio[i], i);
+};
+// ===== GRANEL: por peso o por monto (mismas reglas que la caja) =====
+// por peso, el monto se redondea hacia arriba a 10 céntimos (3.45 → 3.50); por monto, se calculan los gramos a servir
+const redondeo10 = x => Math.ceil(Math.round(x * 1000) / 100 - 1e-9) / 10;
+let pesoDe = null, modoPeso = 'peso';
+function pedirPeso(p, idx) {
+  pesoDe = { p, idx }; const g = GRANEL[p.unidad_medida], l = idx == null ? null : st.envio[idx];
+  $('ps-titulo').textContent = p.nombre; $('ps-label').textContent = g.label;
+  $('ps-sub').textContent = `${S(p.precio_venta / 10)} cada 100 ${g.sub} · ${S(p.precio_venta)} por ${g.u}`;
+  $('ps-chips').innerHTML = [100, 150, 200, 250].map(v => `<button data-g="${v}">${v} ${g.sub}</button>`).join('');
+  $('ps-gramos').value = l ? Math.round(l.cantidad * 1000) : ''; $('ps-monto').value = l && l.porMonto ? l.monto : '';
+  $('ps-error').textContent = ''; $('ps-ok').textContent = l ? 'Guardar' : 'Agregar';
+  $('m-peso').classList.remove('oculto'); ponerModoPeso(l && l.porMonto ? 'monto' : 'peso');
+}
+function ponerModoPeso(m) {
+  modoPeso = m;
+  [...$('ps-modo').children].forEach(b => b.classList.toggle('activa', b.dataset.m === m));
+  $('ps-w-peso').classList.toggle('oculto', m !== 'peso'); $('ps-w-monto').classList.toggle('oculto', m !== 'monto');
+  totalPeso(); setTimeout(() => $(m === 'peso' ? 'ps-gramos' : 'ps-monto').focus(), 50);
+}
+function calcPeso() {
+  const pk = Number(pesoDe.p.precio_venta) || 0;
+  if (modoPeso === 'monto') { const m = r2(Number($('ps-monto').value || 0)); return { g: pk > 0 ? Math.round(m / pk * 1000) : 0, monto: m, porMonto: true }; }
+  const g = Math.round(Number($('ps-gramos').value || 0));
+  return { g, monto: redondeo10(g / 1000 * pk), porMonto: false };
+}
+function totalPeso() {
+  const c = calcPeso(), sub = GRANEL[pesoDe.p.unidad_medida].sub;
+  $('ps-total').innerHTML = !(c.g > 0) ? S(0) : modoPeso === 'monto'
+    ? `${S(c.monto)}<div style="font-size:16px;color:var(--rojo);margin-top:2px">Servir ≈ <b>${c.g} ${sub}</b></div>`
+    : `${S(c.monto)}${Math.abs(c.monto - c.g / 1000 * Number(pesoDe.p.precio_venta)) > 0.004 ? `<div style="font-size:13px;font-weight:600;color:var(--gris)">redondeado de ${S(c.g / 1000 * Number(pesoDe.p.precio_venta))}</div>` : ''}`;
+}
+$('ps-modo').onclick = e => { const b = e.target.closest('[data-m]'); if (b) ponerModoPeso(b.dataset.m); };
+$('ps-gramos').oninput = totalPeso; $('ps-monto').oninput = totalPeso;
+$('ps-gramos').onkeydown = $('ps-monto').onkeydown = e => { if (e.key === 'Enter') $('ps-ok').click(); };
+$('ps-chips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { $('ps-gramos').value = b.dataset.g; totalPeso(); } };
+$('ps-chips-m').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { $('ps-monto').value = b.dataset.s; totalPeso(); } };
+$('ps-cancelar').onclick = () => $('m-peso').classList.add('oculto');
+$('ps-ok').onclick = () => {
+  const c = calcPeso(), { p, idx } = pesoDe;
+  if (!(c.g > 0) || !(c.monto > 0)) return $('ps-error').textContent = modoPeso === 'monto' ? 'Escribe el monto' : 'Escribe el peso';
+  const cant = c.g / 1000;
+  // precio unitario ajustado para que cantidad × precio = monto redondeado (el peso real queda para el stock)
+  const linea = { cantidad: cant, precio_unit: Math.round(c.monto / cant * 1e6) / 1e6, monto: c.monto, porMonto: c.porMonto, granel: true };
+  if (idx != null) Object.assign(st.envio[idx], linea);
+  else st.envio.push({ producto_id: p.id, nombre: p.nombre, chips: [], texto: '', nota: '', extras: [], area: p.area_preparacion, ...linea });
+  $('m-peso').classList.add('oculto'); pintarEnvio();
+  toast(`＋ ${p.nombre} · ${c.g} ${GRANEL[p.unidad_medida].sub} · ${S(c.monto)}`);
 };
 $('dm-enviar').onclick = async () => {
   if (!st.envio.length) return;
@@ -1233,9 +1305,9 @@ $('dm-precuenta').onclick = () => { return;   // precuenta solo en caja
   const a = cuentaActual(); if (!a) return;
   const its = agrupar(st.items[a.id] || []);
   $('pr-mesa').textContent = a.mesa;
-  $('pr-cuerpo').innerHTML = `<div class="resumen">${its.map(i => `<span>${i.cantidad} × ${esc(i.nombre)}</span><b>${S(i.cantidad * i.precio_unit)}</b>`).join('')}<span class="g">Total</span><b class="g">${S(a.total)}</b></div>`;
+  $('pr-cuerpo').innerHTML = `<div class="resumen">${its.map(i => `<span>${qTxt(i.producto_id, i.cantidad)} ${esc(i.nombre)}</span><b>${S(i.cantidad * i.precio_unit)}</b>`).join('')}<span class="g">Total</span><b class="g">${S(a.total)}</b></div>`;
   $('ticket').innerHTML = `<div class="c"><b>${EMPRESA.nombre}</b></div><hr><div class="c"><b>PRECUENTA</b><br>${esc(a.mesa)}${a.mozo ? ' · ' + esc(a.mozo) : ''}<br>${new Date().toLocaleString('es-PE')}</div><hr>
-    <table>${its.map(i => `<tr><td>${i.cantidad} x ${esc(i.nombre)}</td><td class="r">${(i.cantidad * i.precio_unit).toFixed(2)}</td></tr>`).join('')}</table><hr>
+    <table>${its.map(i => `<tr><td>${qTxt(i.producto_id, i.cantidad)} ${esc(i.nombre)}</td><td class="r">${(i.cantidad * i.precio_unit).toFixed(2)}</td></tr>`).join('')}</table><hr>
     <table><tr><td><b>TOTAL S/</b></td><td class="r"><b>${Number(a.total).toFixed(2)}</b></td></tr></table><hr><div class="c">Documento informativo. No es comprobante de pago.</div>`;
   $('m-pre').classList.remove('oculto');
 };
@@ -1372,7 +1444,7 @@ const totalCobro = () => r2(st.cobro.items.reduce((s, i) => s + i.cantidad * i.p
 function retencion() { const t = totalCobro(); return st.cobro.doc === 'factura' && st.cobro.ret && t > 700 ? r2(t * 0.03) : 0; }
 function pintarCobro() {
   const t = totalCobro(), ret = retencion(), neto = r2(t - ret);
-  $('cb-resumen').innerHTML = st.cobro.items.map(i => `<span>${i.cantidad} × ${esc(i.nombre)}</span><b>${S(i.cantidad * i.precio_unit)}</b>`).join('')
+  $('cb-resumen').innerHTML = st.cobro.items.map(i => `<span>${qTxt(i.producto_id, i.cantidad)} ${esc(i.nombre)}</span><b>${S(i.cantidad * i.precio_unit)}</b>`).join('')
     + `<span class="g">Total</span><b class="g">${S(t)}</b>${ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(ret)}</b><span class="g">A cobrar</span><b class="g">${S(neto)}</b>` : ''}`;
   const ef = $('cb-met').value === 'efectivo', rec = Number($('cb-rec').value || 0);
   $('cb-rec-w').classList.toggle('oculto', !ef); $('cb-op-w').classList.toggle('oculto', ef);
