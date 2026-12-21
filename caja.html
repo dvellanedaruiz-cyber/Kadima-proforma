@@ -1594,11 +1594,8 @@ $('p-confirmar').onclick = async () => {
     res = { serie, numero, total: t.total, op_gravada: t.gravada, igv: t.igv, retencion: retencion() };
   }
   st.ult[res.serie] = Math.max(st.ult[res.serie] || 0, res.numero); guardar('ult', st.ult);
-  let sunat = null;
-  if (!enCola && st.doc !== 'nota_venta') {
-    $('p-confirmar').textContent = 'Enviando a SUNAT…';
-    sunat = await enviarSunat(res.venta_id, 8000);
-  }
+  // SUNAT se envía en segundo plano: la venta se muestra al instante y el ticket espera solo si hace falta
+  const sunat = null, envio = !enCola && st.doc !== 'nota_venta' ? enviarSunat(res.venta_id, 15000) : null;
   // descuento: queda registrado (quién autorizó, motivo, cuánto)
   if (st.desc) { const pend = leer('descPend') || []; pend.push({ id_local: payload.id_local, alcance: st.desc.alcance, producto_id: st.desc.producto_id || null, tipo: st.desc.tipo,
     valor: st.desc.valor, monto: montoDesc(), motivo: st.desc.motivo, autorizado_por: st.desc.autoriza, usuario_id: st.usuario.id, turno_id: st.turno.id }); guardar('descPend', pend); }
@@ -1617,6 +1614,14 @@ $('p-confirmar').onclick = async () => {
   if (st.ctx && st.ctx.separar && st.ctx.resto > 0) $('ok-det').textContent += ` · En ${st.ctx.pedido.mesa} quedan ${S(st.ctx.resto)} por cobrar.`;
   $('m-ok').classList.remove('oculto');
   $('p-confirmar').textContent = 'Confirmar venta';
+  if (envio) {
+    const v = st.ultimaVenta; v.envio = envio; $('ok-det').textContent += ' · Enviando a SUNAT…';
+    envio.then(r => {
+      v.envio = null; v.hash = r && r.codigo_hash; v.qr = r && r.cadena_qr;
+      if (st.ultimaVenta !== v) return;
+      $('ok-det').textContent = $('ok-det').textContent.replace(' · Enviando a SUNAT…', r && r.error ? ` · ⚠ SUNAT/Nubefact: ${r.error}. Quedó pendiente y se reintentará.` : ' · ✓ Enviada a SUNAT');
+    });
+  }
   if (st.ctx && st.ctx.web) setTimeout(cargarWeb, 1500);
   pintarRed();
 };
@@ -1624,7 +1629,12 @@ $('ok-nueva').onclick = () => {
   st.carrito = []; st.pagos = []; st.desc = null; st.ctx = null; canalVenta(st.canal.id); contarMesas(); $('c-doc').value = ''; $('c-nombre').value = ''; $('c-ret').checked = false;
   $('m-ok').classList.add('oculto'); dibujarCarrito(); cargarStock(); $('buscar').focus();
 };
-$('ok-imprimir').onclick = () => { armarTicket(st.ultimaVenta); window.print(); };
+$('ok-imprimir').onclick = async () => {
+  const v = st.ultimaVenta, b = $('ok-imprimir');
+  // si SUNAT aún no responde, se espera un poco (máx. 6 s) para que el ticket salga con su código QR
+  if (v.envio) { b.disabled = true; b.textContent = 'Preparando ticket…'; await Promise.race([v.envio, new Promise(r => setTimeout(r, 6000))]); b.disabled = false; b.textContent = 'Imprimir ticket'; }
+  armarTicket(v); window.print();
+};
 
 // ===== SUNAT (Nubefact) =====
 async function enviarSunat(ventaId, espera) {
