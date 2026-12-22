@@ -1404,18 +1404,37 @@ function pCaja(d) {
     });
   }
   const tv = st.tvt && st.tvt !== 'error' ? st.tvt : null;
+  // cobros de pedidos cuyo dinero entró a la caja de tienda (turno_cobro_id): no son venta de tienda, pero sí entran a su cuadre
+  const idsT = tc.map(x => x.id).filter(x => x != null), claveP = idsT.join(',');
+  if (idsT.length && st.pctKey !== claveP) {
+    st.pctKey = claveP; st.pct = null;
+    sb.from('ventas').select('turno_cobro_id,total,venta_pagos(metodo,monto)').in('turno_cobro_id', idsT).eq('estado', 'emitida').then(({ data, error }) => {
+      const m = {};
+      (error ? [] : data || []).forEach(v => {
+        const k = m[v.turno_cobro_id] = m[v.turno_cobro_id] || { total: 0, efectivo: 0, n: 0 };
+        k.total += num(v.total); k.n++;
+        (v.venta_pagos || []).forEach(p => { if (p.metodo === 'efectivo') k.efectivo += num(p.monto); });
+      });
+      st.pct = m; if (st.tab === 'caja' && st.pctKey === claveP) pintar();
+    });
+  }
+  const pedT = x => (st.pct && x.id != null && st.pct[x.id]) || { total: 0, efectivo: 0, n: 0 };
+  const efTotal = x => num(x.efectivo) + pedT(x).efectivo;
   const vCaja = x => x.id == null ? num(x.ventas) : tv ? num((tv[x.id] || {}).ventas_caja) : null;
   const pedidosDe = x => tv ? num((tv[x.id] || {}).pedidos_total) : num(x.pedidos);
   const conPedidos = t.filter(x => pedidosDe(x) > 0);
   const fila = x => {
-    const esperado = num(x.inicial) + num(x.efectivo);
+    const esperado = num(x.inicial) + efTotal(x);
     const dif = x.contado === null || x.contado === undefined ? null : num(x.contado) - esperado;
     const tag = x.estado === 'historico' ? '<span class="tag">📚 restaurant.pe</span>' : x.estado !== 'cerrado' ? '<span class="tag av">Abierto</span>' : dif === null ? '<span class="tag">Sin conteo</span>' : Math.abs(dif) < 0.5 ? '<span class="tag ok">Cuadra</span>' : `<span class="tag mal">${dif > 0 ? 'Sobra' : 'Falta'}</span>`;
     return `<tr><td>${fh(x.abierto_en)}</td><td>${esc(x.turno || '—')}</td><td>${esc(x.caja)}</td><td>${esc(x.cajero || '—')}</td>
-      <td class="n">${vCaja(x) === null ? (st.tvt === 'error' ? S(x.ventas) : '…') : S(vCaja(x))}</td><td class="n">${S(x.efectivo)}</td>
+      <td class="n">${vCaja(x) === null ? (st.tvt === 'error' ? S(x.ventas) : '…') : S(vCaja(x))}</td>
+      <td class="n">${pedT(x).total ? `${S(pedT(x).total)} <small style="color:var(--gris)">(${pedT(x).n})</small>` : '—'}</td>
+      <td class="n">${S(efTotal(x))}</td>
       <td class="n">${dif === null ? '—' : `<span class="${Math.abs(dif) < 0.5 ? '' : dif > 0 ? 'pos' : 'neg'}">${S(dif)}</span>`}</td><td>${tag}</td><td class="n">${x.anuladas || 0}</td></tr>`;
   };
-  const difs = t.filter(x => x.estado === 'cerrado' && x.contado !== null).map(x => num(x.contado) - num(x.inicial) - num(x.efectivo));
+  const totPed = conPedidos.reduce((a, x) => a + pedidosDe(x), 0), totPedT = tc.reduce((a, x) => a + pedT(x).total, 0);
+  const difs = tc.filter(x => x.estado === 'cerrado' && x.contado !== null).map(x => num(x.contado) - num(x.inicial) - efTotal(x));
   $('main').innerHTML = `
     <div class="grid">
       ${kpi('Turnos', tc.length, `${tc.filter(x => x.estado === 'abierto').length} abierto(s)${tc.some(x => x.estado === 'historico') ? ` · ${tc.filter(x => x.estado === 'historico').length} de restaurant.pe` : ''}`)}
@@ -1424,12 +1443,13 @@ function pCaja(d) {
       ${kpi('Anulaciones', an.length, S(an.reduce((a, x) => a + num(x.total), 0)))}
     </div>
     <div class="grid">${caja('c12', 'Cuadre por turno', tc.length ? `<div class="scroll"><table class="t">
-      <tr><th>Apertura</th><th>Turno</th><th>Caja</th><th>Cajero</th><th class="n">Ventas</th><th class="n">Efectivo</th><th class="n">Diferencia</th><th></th><th class="n">Anul.</th></tr>
-      ${tc.map(fila).join('')}</table></div>` : vacio('No hay turnos en este periodo'), 'Solo ventas de caja. Diferencia = efectivo contado − (fondo inicial + ventas en efectivo). Los turnos 📚 restaurant.pe vienen del histórico (se cuadraron en ese sistema).' + (st.tvt === 'error' ? ' <b>Falta correr 47_caja_sin_pedidos.sql: la columna Ventas aún puede incluir pedidos.</b>' : ''))}</div>
-    ${conPedidos.length ? `<div class="grid">${caja('c12', 'Cobros de pedidos (no entran al cuadre de caja)', `<div class="scroll"><table class="t">
-      <tr><th>Turno</th><th>Caja</th><th class="n">Cobros</th><th class="n">Total cobrado</th></tr>
-      ${conPedidos.map(x => `<tr><td>${fh(x.abierto_en)} · ${esc(x.turno || '—')}</td><td>${esc(x.caja)}</td><td class="n">${tv ? num((tv[x.id] || {}).pedidos_n) : '—'}</td><td class="n">${S(pedidosDe(x))}</td></tr>`).join('')}
-      <tr><td colspan="3"><b>Total</b></td><td class="n"><b>${S(conPedidos.reduce((a, x) => a + pedidosDe(x), 0))}</b></td></tr></table></div>`, 'Adelantos y saldos de pedidos. Se cuadran en la app de Pedidos, aparte del cierre de la cajera.')}</div>` : ''}
+      <tr><th>Apertura</th><th>Turno</th><th>Caja</th><th>Cajero</th><th class="n">Venta tienda</th><th class="n">Pedidos cobrados aquí</th><th class="n">Efectivo en cajón</th><th class="n">Diferencia</th><th></th><th class="n">Anul.</th></tr>
+      ${tc.map(fila).join('')}</table></div>` : vacio('No hay turnos en este periodo'), '<b>Venta tienda</b> = lo vendido en la caja (sin pedidos). <b>Pedidos cobrados aquí</b> = adelantos/saldos de /encargos cuyo dinero entró a esta caja: son venta de Pedidos, no de tienda, pero entran al cuadre. <b>Efectivo en cajón</b> = efectivo de ventas + de pedidos (sin el fondo inicial). Diferencia = contado − (fondo + efectivo en cajón). Los turnos 📚 restaurant.pe vienen del histórico.' + (st.tvt === 'error' ? ' <b>Falta correr 47_caja_sin_pedidos.sql: la columna Ventas aún puede incluir pedidos.</b>' : ''))}</div>
+    ${totPed > 0.009 ? `<div class="grid">${caja('c12', 'Cobros de pedidos (/encargos) · venta de Pedidos', `<div class="scroll"><table class="t">
+      <tr><th>Turno de tienda</th><th>Caja</th><th class="n">Cobros</th><th class="n">Total cobrado</th></tr>
+      ${tc.filter(x => pedT(x).total > 0).map(x => `<tr><td>${fh(x.abierto_en)} · ${esc(x.turno || '—')}</td><td>${esc(x.caja)}</td><td class="n">${pedT(x).n}</td><td class="n">${S(pedT(x).total)}</td></tr>`).join('')}
+      ${totPed - totPedT > 0.009 ? `<tr><td>Sin turno de tienda abierto</td><td>—</td><td class="n">—</td><td class="n">${S(totPed - totPedT)}</td></tr>` : ''}
+      <tr><td colspan="3"><b>Total</b></td><td class="n"><b>${S(totPed)}</b></td></tr></table></div>`, 'Adelantos y saldos de /encargos, según el turno de tienda que estaba abierto al cobrar. Son venta de Pedidos (no suman a la venta de tienda), pero entran al cuadre de ese turno.')}</div>` : ''}
     <div class="grid">${caja('c12', 'Comprobantes anulados', an.length ? `<div class="scroll"><table class="t">
       <tr><th>Fecha</th><th>Comprobante</th><th class="n">Total</th><th>Motivo</th></tr>
       ${an.map(x => `<tr><td>${fh(x.fecha)}</td><td>${esc(x.comprobante)}</td><td class="n">${S(x.total)}</td><td>${esc(x.justificacion || x.motivo || '')}</td></tr>`).join('')}</table></div>` : vacio('Sin anulaciones'))}</div>`;

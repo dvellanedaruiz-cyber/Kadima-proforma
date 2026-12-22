@@ -705,9 +705,6 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
         <div><label>Método de pago</label><select id="p-metodo"><option value="yape">Yape</option><option value="plin">Plin</option><option value="transferencia">Transferencia</option><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option></select></div>
         <div><label>N° operación</label><input id="p-op"></div>
       </div>
-      <div class="fila" id="p-donde-w">
-        <div style="flex:1"><label>¿Dónde entró el dinero?</label><select id="p-donde"><option value="tienda">🏪 Caja de tienda (efectivo o Yape/tarjeta de la tienda) → entra al cierre de la cajera</option><option value="otra">🏦 Otra cuenta (no pasa por la tienda)</option></select></div>
-      </div>
       <div class="fila">
         <div><label id="p-doc-l">DNI (opcional)</label><input id="p-docnum" inputmode="numeric"></div>
         <div style="flex:2"><label id="p-nom-l">Nombre</label><input id="p-nombre"></div>
@@ -1655,7 +1652,7 @@ $('tablero').addEventListener('change', async e => {
 // ===================== COBRO CON COMPROBANTE =====================
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 async function abrirPago(id, opts = {}) {
-  st.pagoPed = id; $('p-error').textContent = ''; $('p-op').value = ''; dondePorMetodo();
+  st.pagoPed = id; $('p-error').textContent = ''; $('p-op').value = '';
   const [pd, vt, man] = await Promise.all([
     sb.from('pedidos_encargo').select('*, pedidos_encargo_items(*)').eq('id', id).single(),
     null, sb.from('pedidos_encargo_pagos').select('*').eq('pedido_id', id).order('creado_en'),
@@ -1761,7 +1758,6 @@ function elegirDoc(d) {
   $('p-rpe-w').classList.toggle('oculto', !rpe);
   if (rpe && !$('p-rpe-f').value) { const t = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); $('p-rpe-f').value = t.toISOString().slice(0, 16); }
   [$('p-docnum'), $('p-nombre')].forEach(i => i.closest('.fila').classList.toggle('oculto', rpe));
-  $('p-donde-w').classList.toggle('oculto', rpe);
   aplicarCanje();
   if (rpe) $('p-canje').classList.add('oculto');
   $('p-doc-l').textContent = d === 'factura' ? 'RUC' : 'DNI (opcional)';
@@ -1883,8 +1879,6 @@ async function turnoTienda() {
   const { data } = await sb.from('turnos_caja').select('id').eq('caja_id', st.emi.cajaTienda.id).eq('estado', 'abierto').order('abierto_en', { ascending: false }).limit(1).maybeSingle();
   return data;
 }
-const dondePorMetodo = () => { $('p-donde').value = $('p-metodo').value === 'transferencia' ? 'otra' : 'tienda'; };
-$('p-metodo').addEventListener('change', dondePorMetodo);
 // registro interno de los cobros de pedidos (Caja Digital). Ya no hay que abrirlo a mano en una PC:
 // si no hay un turno abierto, se abre solo (el dinero se cuadra en el cierre de la caja de tienda)
 async function turnoDigital() {
@@ -1942,7 +1936,8 @@ async function emitirCobro() {
   const turno = await turnoDigital();
   if (!turno) return err('No se pudo abrir el registro de cobros de pedidos (Caja Digital). Revisa tu internet e inténtalo otra vez.');
   let tTienda = null;
-  if ($('p-donde').value === 'tienda' && x.neto > 0) {
+  // todo cobro de pedido queda en el turno de tienda que está abierto (entra a su cierre)
+  if (x.neto > 0) {
     tTienda = await turnoTienda();
     if (!tTienda && !confirm('La caja de tienda no tiene un turno abierto: este cobro no aparecerá en ningún cierre de caja.\n\n¿Emitir igual?')) return;
   }
