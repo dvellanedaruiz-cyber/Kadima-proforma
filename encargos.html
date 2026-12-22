@@ -2063,7 +2063,6 @@ function cajaAnular(v) {
     <div class="ayuda" style="margin:4px 0 8px">${aviso}</div>
     <select id="an-mot"><option value="">— Motivo —</option>${MOTIVOS_ANUL.map(m => `<option>${m}</option>`).join('')}</select>
     <input id="an-just" placeholder="¿Qué pasó? (mínimo 10 letras)" maxlength="200">
-    <input id="an-pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN del administrador que autoriza">
     <div class="error" id="an-err" style="margin:0 0 6px"></div>
     <div class="fila-b"><button data-ancancel>Cancelar</button><button data-anok="${v.id}" style="background:var(--mal);color:#fff">Anular comprobante</button></div></div>`;
 }
@@ -2074,14 +2073,13 @@ $('p-comps').addEventListener('click', async e => {
   if (ba) { st.cobro.anulando = Number(ba.dataset.van); pintarCobro(); return $('an-mot').focus(); }
   if (bc) { st.cobro.anulando = null; return pintarCobro(); }
   const id = Number(bo.dataset.anok), v = st.cobro.ventas.find(x => x.id === id);
-  const mot = $('an-mot').value, just = $('an-just').value.trim(), pinA = $('an-pin').value.trim(), fallo = t => { $('an-err').textContent = t; };
+  const mot = $('an-mot').value, just = $('an-just').value.trim(), fallo = t => { $('an-err').textContent = t; };
   if (!mot) return fallo('Elige el motivo.');
   if (just.length < 10) return fallo('Explica qué pasó (mínimo 10 letras).');
-  if (!pinA) return fallo('Falta el PIN del administrador.');
   bo.disabled = true; bo.textContent = 'Anulando…';
-  const { data, error } = await sb.rpc('anular_venta', { p_venta: id, p_motivo: mot, p_justificacion: just, p_usuario: st.usuario?.id || null, p_pin_autoriza: pinA });
+  const { data, error } = await sb.rpc('anular_venta', { p_venta: id, p_motivo: mot, p_justificacion: just, p_usuario: st.usuario?.id || null, p_pin_autoriza: null });
   if (error) { bo.disabled = false; bo.textContent = 'Anular comprobante'; return fallo(errTxt(error)); }
-  let aviso = `✓ Anulado${data?.autorizado_por ? ' (autorizó ' + data.autorizado_por + ')' : ''}.`;
+  let aviso = `✓ Anulado${data?.autorizado_por ? ' por ' + data.autorizado_por : ''}.`;
   if (v.tipo_doc !== 'nota_venta') {
     const r = await sb.functions.invoke('nubefact', { body: { venta_id: id, accion: 'anular', motivo: mot } }).catch(er => ({ error: er }));
     const f = r.error || (r.data && r.data.error);

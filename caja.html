@@ -516,12 +516,15 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
 </div>
 
 <div class="modal oculto" id="m-ventas">
-  <div class="caja" style="max-width:620px">
-    <h3>Ventas de este turno</h3>
-    <input id="vt-buscar" placeholder="Buscar por número (ej. 52) o cliente" autocomplete="off" style="margin:10px 0">
-    <div id="vt-lista"></div>
-    <div class="fila" style="margin-top:12px"><button class="btn-sec" id="vt-cerrar">Volver</button></div>
+  <div class="caja" style="max-width:620px;padding-top:0">
+    <!-- cabecera fija: el ✕ siempre a la mano aunque la lista sea larga -->
+    <div style="position:sticky;top:0;z-index:2;background:#fff;padding:18px 0 4px;display:flex;align-items:center;gap:10px">
+      <h3 style="margin:0;flex:1">Ventas de este turno</h3>
+      <button id="vt-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" style="width:42px;height:42px;border-radius:50%;background:#f1ece6;font-size:20px;font-weight:700;line-height:1">✕</button>
+    </div>
+    <div style="position:sticky;top:64px;z-index:2;background:#fff;padding-bottom:6px"><input id="vt-buscar" placeholder="Buscar por número (ej. 52) o cliente" autocomplete="off" style="margin:4px 0 0"></div>
     <div class="error" id="vt-error"></div>
+    <div id="vt-lista"></div>
   </div>
 </div>
 
@@ -543,7 +546,6 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
       </select></div>
     <div class="campo"><label>Justificación (qué pasó, obligatorio)</label>
       <textarea id="an-just" rows="3" placeholder="Ej. Se marcó 3 panes en vez de 3 kekes. El cliente pagó con Yape y se le devolvió en efectivo." style="font:inherit;padding:10px 12px;border:1px solid var(--borde);border-radius:10px;width:100%;resize:vertical"></textarea></div>
-    <div class="campo"><label>PIN de un administrador que autoriza</label><input id="an-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
     <p class="sub" style="font-size:13px">Al anular: el stock vuelve solo, la venta sale del cuadre de caja y, si es boleta o factura, se informa la anulación a SUNAT.</p>
     <div class="fila" style="margin-top:12px">
       <button class="btn-sec" id="an-cancelar">Cancelar</button>
@@ -2187,6 +2189,9 @@ function armarPrecuenta(m, items) {
 const NOMBRE_SUNAT = { no_aplica:'interna', pendiente:'SUNAT pendiente', aceptado:'SUNAT aceptado', rechazado:'SUNAT rechazado', anulado:'SUNAT anulado' };
 $('b-ventas').onclick = abrirVentas;
 $('vt-cerrar').onclick = () => $('m-ventas').classList.add('oculto');
+// cerrar rápido: tecla Esc o clic fuera del cuadro
+$('m-ventas').addEventListener('click', e => { if (e.target.id === 'm-ventas') $('m-ventas').classList.add('oculto'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('m-ventas').classList.contains('oculto') && $('m-anular').classList.contains('oculto')) $('m-ventas').classList.add('oculto'); });
 $('vt-buscar').oninput = dibujarVentas;
 async function abrirVentas() {
   msg('v-error'); msg('vt-error');
@@ -2254,22 +2259,21 @@ $('vt-lista').onclick = e => {
   const v = st.ventasTurno.find(x => x.id == id);
   st.anulando = v;
   $('an-doc').textContent = `${NOMBRE_DOC[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8,'0')} · ${S(v.total)}`;
-  $('an-motivo').value = ''; $('an-just').value = ''; $('an-pin').value = ''; msg('an-error');
+  $('an-motivo').value = ''; $('an-just').value = ''; msg('an-error');
   $('m-anular').classList.remove('oculto'); $('an-motivo').focus();
 };
 $('an-cancelar').onclick = () => $('m-anular').classList.add('oculto');
 $('an-ok').onclick = async () => {
   msg('an-error');
-  const motivo = $('an-motivo').value, just = $('an-just').value.trim(), pinA = $('an-pin').value.trim();
+  const motivo = $('an-motivo').value, just = $('an-just').value.trim();
   if (!motivo) return msg('an-error', 'Elige el motivo.');
   if (just.length < 10) return msg('an-error', 'Escribe una justificación de al menos 10 caracteres.');
-  if (!pinA) return msg('an-error', 'Falta el PIN del administrador que autoriza.');
   $('an-ok').disabled = true; $('an-ok').textContent = 'Anulando…';
   const { data, error } = await sb.rpc('anular_venta', { p_venta: st.anulando.id, p_motivo: motivo, p_justificacion: just,
-    p_usuario: st.usuario.id, p_pin_autoriza: pinA });
+    p_usuario: st.usuario.id, p_pin_autoriza: null });
   $('an-ok').disabled = false; $('an-ok').textContent = 'Anular venta';
   if (error) return msg('an-error', errorTexto(error));
-  let aviso = `✓ Anulada (autorizó ${data.autorizado_por}). El stock ya volvió.`;
+  let aviso = `✓ Anulada por ${data.autorizado_por || st.usuario.nombre}. El stock ya volvió.`;
   if (st.anulando.tipo_doc !== 'nota_venta') {
     const r = await sb.functions.invoke('nubefact', { body: { venta_id: st.anulando.id, accion: 'anular', motivo } }).catch(e => ({ error: e }));
     const fallo = r.error || (r.data && r.data.error);
