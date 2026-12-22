@@ -327,6 +327,7 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
       <button id="b-web" class="oculto" title="Pedidos de kadima.pe/pedidos para hoy">🛵 Web hoy <b id="b-nweb"></b></button>
       <button id="b-sunat" class="oculto" title="Comprobantes que SUNAT/Nubefact aún no acepta">⚠️ SUNAT <b id="b-nsunat"></b></button>
       <button id="b-ventas">Ventas</button>
+      <button id="b-egreso">Egreso</button>
       <button id="b-cerrar">Cerrar caja</button>
       <button id="b-salir">Cambiar usuario</button>
     </div>
@@ -515,6 +516,41 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
   </div>
 </div>
 
+<!-- ===== EGRESOS DE CAJA: dinero que sale del cajón (compras, pagos, movilidad…) ===== -->
+<div class="modal oculto" id="m-egreso">
+  <div class="caja" style="max-width:560px;padding-top:0">
+    <div style="position:sticky;top:0;z-index:2;background:#fff;padding:18px 0 6px;display:flex;align-items:center;gap:10px">
+      <h3 style="margin:0;flex:1">Egreso de caja</h3>
+      <button id="eg-cerrar" title="Cerrar (Esc)" aria-label="Cerrar" style="width:42px;height:42px;border-radius:50%;background:#f1ece6;font-size:20px;font-weight:700;line-height:1">✕</button>
+    </div>
+    <p class="sub" style="margin-top:0">Dinero en efectivo que sale del cajón. Se descuenta del efectivo esperado al cerrar caja.</p>
+    <div class="fila">
+      <div class="campo" style="flex:1"><label>Monto (S/)</label><input id="eg-monto" type="number" min="0" step="0.10" inputmode="decimal" placeholder="0.00"></div>
+      <div class="campo" style="flex:1.4"><label>Tipo de egreso</label>
+        <select id="eg-cat">
+          <option value="">— Elige —</option>
+          <option>Compra de insumos</option>
+          <option>Pago a proveedor</option>
+          <option>Movilidad / delivery</option>
+          <option>Servicios (luz, agua, gas…)</option>
+          <option>Adelanto a personal</option>
+          <option>Útiles y limpieza</option>
+          <option>Retiro / depósito al banco</option>
+          <option>Otros</option>
+        </select></div>
+    </div>
+    <div class="campo"><label>Detalle (qué se pagó y a quién)</label><input id="eg-concepto" maxlength="160" placeholder="Ej. 2 kg de mantequilla en el mercado"></div>
+    <div class="fila">
+      <div class="campo" style="flex:1"><label>Comprobante</label>
+        <select id="eg-tipo"><option>Sin comprobante</option><option>Boleta</option><option>Factura</option><option>Recibo / nota</option></select></div>
+      <div class="campo" style="flex:1"><label>N° (opcional)</label><input id="eg-num" maxlength="30" placeholder="Ej. F001-123"></div>
+    </div>
+    <div class="error" id="eg-error"></div>
+    <button class="btn" id="eg-ok" style="width:100%;padding:14px;font-size:16px">Registrar egreso</button>
+    <h4 style="margin:18px 0 6px">Egresos de este turno</h4>
+    <div id="eg-lista"></div>
+  </div>
+</div>
 <div class="modal oculto" id="m-ventas">
   <div class="caja" style="max-width:620px;padding-top:0">
     <!-- cabecera fija: el ✕ siempre a la mano aunque la lista sea larga -->
@@ -2188,6 +2224,49 @@ function armarPrecuenta(m, items) {
 // ===== VENTAS DEL TURNO Y ANULACIÓN =====
 const NOMBRE_SUNAT = { no_aplica:'interna', pendiente:'SUNAT pendiente', aceptado:'SUNAT aceptado', rechazado:'SUNAT rechazado', anulado:'SUNAT anulado' };
 $('b-ventas').onclick = abrirVentas;
+// ===== EGRESOS DE CAJA =====
+const cerrarEgreso = () => $('m-egreso').classList.add('oculto');
+$('eg-cerrar').onclick = cerrarEgreso;
+$('m-egreso').addEventListener('click', e => { if (e.target.id === 'm-egreso') cerrarEgreso(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('m-egreso').classList.contains('oculto')) cerrarEgreso(); });
+async function listarEgresos() {
+  const { data, error } = await sb.from('caja_egresos').select('*').eq('turno_id', st.turno.id).order('creado_en', { ascending: false });
+  if (error) { $('eg-lista').innerHTML = ''; return msg('eg-error', /caja_egresos/.test(error.message) ? 'Falta correr 95_egresos_caja.sql en Supabase.' : errorTexto(error)); }
+  const vivos = data.filter(x => !x.anulado), tot = r2(vivos.reduce((a, x) => a + Number(x.monto), 0));
+  $('eg-lista').innerHTML = data.length ? data.map(x => `<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--borde);${x.anulado ? 'opacity:.45;text-decoration:line-through' : ''}">
+      <div style="flex:1"><b>${S(x.monto)}</b> · ${esc(x.categoria || '')}<br><small style="color:var(--gris)">${new Date(x.creado_en).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })} · ${esc(x.concepto)}${x.tipo_comprobante && x.tipo_comprobante !== 'Sin comprobante' ? ' · ' + esc(x.tipo_comprobante) + (x.num_comprobante ? ' ' + esc(x.num_comprobante) : '') : ''}</small></div>
+      ${x.anulado ? '<small>anulado</small>' : `<button class="btn-sec" data-eganul="${x.id}" style="padding:6px 10px;font-size:13px">Anular</button>`}</div>`).join('')
+    + `<div style="text-align:right;padding-top:8px"><b>Total egresos: ${S(tot)}</b></div>` : '<p class="sub">Aún no hay egresos en este turno.</p>';
+}
+$('b-egreso').onclick = async () => {
+  if (!st.turno) return;
+  if (!navigator.onLine) return msg('v-error', 'Registrar egresos necesita internet.');
+  ['eg-monto', 'eg-concepto', 'eg-num'].forEach(i => $(i).value = ''); $('eg-cat').value = ''; $('eg-tipo').selectedIndex = 0; msg('eg-error');
+  $('m-egreso').classList.remove('oculto'); setTimeout(() => $('eg-monto').focus(), 50);
+  listarEgresos();
+};
+$('eg-ok').onclick = async () => {
+  msg('eg-error');
+  const monto = r2(Number($('eg-monto').value)), cat = $('eg-cat').value, concepto = $('eg-concepto').value.trim();
+  if (!(monto > 0)) return msg('eg-error', 'Escribe el monto.');
+  if (!cat) return msg('eg-error', 'Elige el tipo de egreso.');
+  if (concepto.length < 4) return msg('eg-error', 'Escribe el detalle (qué se pagó y a quién).');
+  const b = $('eg-ok'); b.disabled = true; b.textContent = 'Guardando…';
+  const { error } = await sb.from('caja_egresos').insert({ turno_id: st.turno.id, monto, categoria: cat, concepto,
+    tipo_comprobante: $('eg-tipo').value, num_comprobante: $('eg-num').value.trim() || null, usuario_id: st.usuario.id, usuario_nombre: st.usuario.nombre });
+  b.disabled = false; b.textContent = 'Registrar egreso';
+  if (error) return msg('eg-error', /caja_egresos/.test(error.message) ? 'Falta correr 95_egresos_caja.sql en Supabase.' : errorTexto(error));
+  ['eg-monto', 'eg-concepto', 'eg-num'].forEach(i => $(i).value = ''); $('eg-cat').value = ''; $('eg-tipo').selectedIndex = 0;
+  if (typeof toast === 'function') toast(`✓ Egreso de ${S(monto)} registrado`);
+  listarEgresos();
+};
+$('eg-lista').onclick = async e => {
+  const bt = e.target.closest('[data-eganul]'); if (!bt) return;
+  if (!confirm('¿Anular este egreso? El monto vuelve a contarse como efectivo en caja.')) return;
+  const { error } = await sb.from('caja_egresos').update({ anulado: true, anulado_en: new Date().toISOString() }).eq('id', bt.dataset.eganul);
+  if (error) return msg('eg-error', errorTexto(error));
+  listarEgresos();
+};
 $('vt-cerrar').onclick = () => $('m-ventas').classList.add('oculto');
 // cerrar rápido: tecla Esc o clic fuera del cuadro
 $('m-ventas').addEventListener('click', e => { if (e.target.id === 'm-ventas') $('m-ventas').classList.add('oculto'); });
@@ -2314,7 +2393,10 @@ $('b-cerrar').onclick = async () => {
   const gq = !GIFT_CARDS ? { data: [] } : await sb.from('gift_cards').select('monto_inicial,metodo_pago').eq('turno_id', st.turno.id).eq('estado', 'activa');
   const gcPor = {}; (gq.data || []).forEach(g => gcPor[g.metodo_pago] = r2((gcPor[g.metodo_pago] || 0) + Number(g.monto_inicial)));
   const gcTotal = r2(Object.values(gcPor).reduce((a, b) => a + b, 0));
-  resumenCierre.efectivoEsperado = r2(Number(st.turno.monto_inicial) + (porMetodo.efectivo || 0) + (gcPor.efectivo || 0) + (pedT.efectivo || 0));
+  // egresos de caja (dinero que salió del cajón) se restan del efectivo esperado
+  const eq = await sb.from('caja_egresos').select('monto').eq('turno_id', st.turno.id).eq('anulado', false);
+  const egresos = r2((eq.error ? [] : eq.data || []).reduce((a, x) => a + Number(x.monto), 0)), egN = eq.error ? 0 : (eq.data || []).length;
+  resumenCierre.efectivoEsperado = r2(Number(st.turno.monto_inicial) + (porMetodo.efectivo || 0) + (gcPor.efectivo || 0) + (pedT.efectivo || 0) - egresos);
   $('ci-sub').textContent = `${st.caja.nombre} · ${st.turno.nombre || 'Turno'} · ${validas.length} ventas · ${S(totalVentas)}`;
   // tarjeta junta lo nuevo (tarjeta) y lo antiguo (visa / mastercard)
   const pTarjeta = r2((porMetodo.tarjeta || 0) + (porMetodo.visa || 0) + (porMetodo.mastercard || 0));
@@ -2327,6 +2409,7 @@ $('b-cerrar').onclick = async () => {
     `<tr><td>Ventas en efectivo</td><td>${S(porMetodo.efectivo || 0)}</td></tr>` +
     (gcPor.efectivo ? `<tr><td>Gift cards vendidas en efectivo</td><td>${S(gcPor.efectivo)}</td></tr>` : '') +
     (pedT.efectivo ? `<tr><td>📦 Cobros de pedidos en efectivo</td><td>${S(pedT.efectivo)}</td></tr>` : '') +
+    (egresos ? `<tr><td>➖ Egresos de caja (${egN})</td><td>− ${S(egresos)}</td></tr>` : '') +
     `<tr><td><b>Efectivo que debería haber</b></td><td><b>${S(resumenCierre.efectivoEsperado)}</b></td></tr>` +
     `<tr><td colspan="2" style="padding-top:12px;color:var(--gris);font-size:12px">OTROS MEDIOS (no van en el cajón)</td></tr>` +
     `<tr><td>Yape</td><td>${conPed('yape', porMetodo.yape || 0)}</td></tr>` +

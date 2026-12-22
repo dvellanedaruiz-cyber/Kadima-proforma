@@ -1417,9 +1417,16 @@ function pCaja(d) {
       });
       st.pct = m; if (st.tab === 'caja' && st.pctKey === claveP) pintar();
     });
+    // egresos de caja (dinero que salió del cajón)
+    st.egr = null;
+    sb.from('caja_egresos').select('turno_id,monto').in('turno_id', idsT).eq('anulado', false).then(({ data, error }) => {
+      const m = {}; (error ? [] : data || []).forEach(x => m[x.turno_id] = (m[x.turno_id] || 0) + num(x.monto));
+      st.egr = m; if (st.tab === 'caja' && st.pctKey === claveP) pintar();
+    });
   }
+  const egrT = x => (st.egr && x.id != null && st.egr[x.id]) || 0;
   const pedT = x => (st.pct && x.id != null && st.pct[x.id]) || { total: 0, efectivo: 0, n: 0 };
-  const efTotal = x => num(x.efectivo) + pedT(x).efectivo;
+  const efTotal = x => num(x.efectivo) + pedT(x).efectivo - egrT(x);
   const vCaja = x => x.id == null ? num(x.ventas) : tv ? num((tv[x.id] || {}).ventas_caja) : null;
   const pedidosDe = x => tv ? num((tv[x.id] || {}).pedidos_total) : num(x.pedidos);
   const conPedidos = t.filter(x => pedidosDe(x) > 0);
@@ -1430,6 +1437,7 @@ function pCaja(d) {
     return `<tr><td>${fh(x.abierto_en)}</td><td>${esc(x.turno || '—')}</td><td>${esc(x.caja)}</td><td>${esc(x.cajero || '—')}</td>
       <td class="n">${vCaja(x) === null ? (st.tvt === 'error' ? S(x.ventas) : '…') : S(vCaja(x))}</td>
       <td class="n">${pedT(x).total ? `${S(pedT(x).total)} <small style="color:var(--gris)">(${pedT(x).n})</small>` : '—'}</td>
+      <td class="n">${egrT(x) ? `<span class="neg">− ${S(egrT(x))}</span>` : '—'}</td>
       <td class="n">${S(efTotal(x))}</td>
       <td class="n">${dif === null ? '—' : `<span class="${Math.abs(dif) < 0.5 ? '' : dif > 0 ? 'pos' : 'neg'}">${S(dif)}</span>`}</td><td>${tag}</td><td class="n">${x.anuladas || 0}</td></tr>`;
   };
@@ -1443,8 +1451,8 @@ function pCaja(d) {
       ${kpi('Anulaciones', an.length, S(an.reduce((a, x) => a + num(x.total), 0)))}
     </div>
     <div class="grid">${caja('c12', 'Cuadre por turno', tc.length ? `<div class="scroll"><table class="t">
-      <tr><th>Apertura</th><th>Turno</th><th>Caja</th><th>Cajero</th><th class="n">Venta tienda</th><th class="n">Pedidos cobrados aquí</th><th class="n">Efectivo en cajón</th><th class="n">Diferencia</th><th></th><th class="n">Anul.</th></tr>
-      ${tc.map(fila).join('')}</table></div>` : vacio('No hay turnos en este periodo'), '<b>Venta tienda</b> = lo vendido en la caja (sin pedidos). <b>Pedidos cobrados aquí</b> = adelantos/saldos de /encargos cuyo dinero entró a esta caja: son venta de Pedidos, no de tienda, pero entran al cuadre. <b>Efectivo en cajón</b> = efectivo de ventas + de pedidos (sin el fondo inicial). Diferencia = contado − (fondo + efectivo en cajón). Los turnos 📚 restaurant.pe vienen del histórico.' + (st.tvt === 'error' ? ' <b>Falta correr 47_caja_sin_pedidos.sql: la columna Ventas aún puede incluir pedidos.</b>' : ''))}</div>
+      <tr><th>Apertura</th><th>Turno</th><th>Caja</th><th>Cajero</th><th class="n">Venta tienda</th><th class="n">Pedidos cobrados aquí</th><th class="n">Egresos</th><th class="n">Efectivo en cajón</th><th class="n">Diferencia</th><th></th><th class="n">Anul.</th></tr>
+      ${tc.map(fila).join('')}</table></div>` : vacio('No hay turnos en este periodo'), '<b>Venta tienda</b> = lo vendido en la caja (sin pedidos). <b>Pedidos cobrados aquí</b> = adelantos/saldos de /encargos cuyo dinero entró a esta caja: son venta de Pedidos, no de tienda, pero entran al cuadre. <b>Egresos</b> = dinero que salió del cajón (compras, pagos). <b>Efectivo en cajón</b> = efectivo de ventas + de pedidos − egresos (sin el fondo inicial). Diferencia = contado − (fondo + efectivo en cajón). Los turnos 📚 restaurant.pe vienen del histórico.' + (st.tvt === 'error' ? ' <b>Falta correr 47_caja_sin_pedidos.sql: la columna Ventas aún puede incluir pedidos.</b>' : ''))}</div>
     ${totPed > 0.009 ? `<div class="grid">${caja('c12', 'Cobros de pedidos (/encargos) · venta de Pedidos', `<div class="scroll"><table class="t">
       <tr><th>Turno de tienda</th><th>Caja</th><th class="n">Cobros</th><th class="n">Total cobrado</th></tr>
       ${tc.filter(x => pedT(x).total > 0).map(x => `<tr><td>${fh(x.abierto_en)} · ${esc(x.turno || '—')}</td><td>${esc(x.caja)}</td><td class="n">${pedT(x).n}</td><td class="n">${S(pedT(x).total)}</td></tr>`).join('')}
