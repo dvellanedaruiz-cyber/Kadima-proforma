@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kadima · Portal</title>
+<style>
+  :root { --guinda:#8b0a14; --guinda2:#a8202b; --crema:#f6eee2; --crema2:#efe2cf; --tinta:#2b1a14; --gris:#b9b2aa; --gris2:#e6e1db; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--crema); color:var(--tinta); min-height:100vh; }
+  .oculto { display:none !important; }
+  /* login */
+  #login { min-height:100vh; display:grid; place-items:center; padding:20px; }
+  .tarjeta { background:#fff; border-radius:18px; padding:32px 28px; width:min(360px,100%); box-shadow:0 10px 40px rgba(80,20,10,.12); text-align:center; }
+  .logo { width:64px; height:64px; border-radius:16px; background:var(--guinda); color:#fff; font:700 34px Georgia,serif; display:grid; place-items:center; margin:0 auto 12px; }
+  h1 { font:600 22px Georgia,serif; margin:0 0 4px; color:var(--guinda); }
+  .sub { color:#7a6b62; font-size:14px; margin:0 0 22px; }
+  label { display:block; text-align:left; font-size:13px; font-weight:600; margin:12px 0 6px; }
+  input { width:100%; padding:12px 14px; border:1.5px solid var(--gris2); border-radius:10px; font-size:17px; }
+  input:focus { outline:none; border-color:var(--guinda); }
+  .pin { letter-spacing:10px; text-align:center; font-size:22px; }
+  button.btn { width:100%; margin-top:18px; padding:13px; border:0; border-radius:10px; background:var(--guinda); color:#fff; font-size:16px; font-weight:600; cursor:pointer; }
+  .err { color:#c0392b; font-size:13px; min-height:18px; margin-top:10px; }
+  .demo { margin-top:18px; padding-top:14px; border-top:1px dashed var(--gris2); font-size:12px; color:#7a6b62; text-align:left; line-height:1.7; }
+  .demo b { color:var(--tinta); }
+  /* portal */
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; background:var(--guinda); color:#fff; }
+  header .logo { width:38px; height:38px; font-size:20px; margin:0; background:#fff; color:var(--guinda); border-radius:10px; }
+  header .t { font-weight:600; }
+  header .u { margin-left:auto; text-align:right; font-size:13px; line-height:1.3; }
+  header .u small { opacity:.8; }
+  header button { margin-left:12px; background:rgba(255,255,255,.15); color:#fff; border:0; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+  @media (max-width:860px) { main { grid-template-columns:1fr; } }
+  #rueda { width:100%; height:auto; display:block; }
+  .seg { cursor:pointer; transition:transform .15s, filter .15s; transform-origin:500px 500px; }
+  .seg:hover { transform:scale(1.025); filter:brightness(1.07); }
+  .seg.off { cursor:not-allowed; }
+  .seg.off:hover { transform:none; filter:none; }
+  .lado { background:#fff; border-radius:16px; padding:18px; box-shadow:0 4px 20px rgba(80,20,10,.08); position:sticky; top:16px; }
+  .lado h3 { margin:0 0 4px; font:600 18px Georgia,serif; color:var(--guinda); }
+  .lado p { margin:0 0 12px; font-size:13px; color:#7a6b62; }
+  .lado .det { font-size:14px; line-height:1.5; }
+  .lado a.abrir { display:block; text-align:center; margin-top:14px; padding:11px; border-radius:10px; background:var(--guinda); color:#fff; text-decoration:none; font-weight:600; }
+  .bloq { margin-top:14px; padding:10px; border-radius:10px; background:var(--gris2); color:#6b625b; font-size:13px; text-align:center; }
+  .leyenda { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:14px; font-size:12px; color:#7a6b62; }
+  .leyenda i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
+  .pub { margin-top:16px; border-top:1px solid var(--gris2); padding-top:12px; }
+  .pub h4 { margin:0 0 8px; font-size:13px; }
+  .pub button { display:flex; width:100%; justify-content:space-between; gap:8px; background:var(--crema); border:0; border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; cursor:pointer; color:var(--tinta); text-align:left; }
+  .pub button span:last-child { color:var(--guinda); font-weight:600; white-space:nowrap; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--tinta); color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="login">
+  <form class="tarjeta" id="f-login">
+    <div class="logo">K</div>
+    <h1>Portal Kadima</h1>
+    <p class="sub">Entra con tu código y tu clave</p>
+    <label for="l-cod">Código</label>
+    <input id="l-cod" autocomplete="username" placeholder="Ej. K001" required>
+    <label for="l-pin">Clave (4 números)</label>
+    <input id="l-pin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required>
+    <button class="btn">Entrar</button>
+    <div class="err" id="l-err"></div>
+    <div class="demo"><b>Propuesta · perfiles de prueba</b> (clave 1234):<br>
+      ADMIN · CAJA · PROD · LOGI · PEDI · COLAB</div>
+  </form>
+</section>
+
+<!-- ============ PORTAL ============ -->
+<section id="portal" class="oculto">
+  <header>
+    <div class="logo">K</div><div class="t">Portal Kadima</div>
+    <div class="u"><b id="u-nom"></b><br><small id="u-rol"></small></div>
+    <button id="b-salir">Salir</button>
+  </header>
+  <main>
+    <div>
+      <svg id="rueda" viewBox="0 0 1000 1000" role="img" aria-label="Rueda de aplicaciones Kadima"></svg>
+      <div class="leyenda" id="leyenda"></div>
+    </div>
+    <aside class="lado" id="lado">
+      <h3>Elige una aplicación</h3>
+      <p>Toca un segmento de la rueda. Las que están en gris no están habilitadas para tu perfil.</p>
+      <div class="pub" id="pub"></div>
+    </aside>
+  </main>
+</section>
+
+<script>
+const BASE = 'https://kadima.pe/';
+
+// ===== Clústeres y aplicaciones (todo el ecosistema) =====
+const CLUSTERS = [
+  { id:'cli', nombre:'Clientes', color:'#b3413a', apps:[
+    { id:'encargos', n:'Encargos',      ic:'🎂', url:'encargos',           d:'Pedidos de tortas y encargos: adelantos, saldos, comprobantes.' },
+    { id:'webped',   n:'Pedidos web',   ic:'🛒', url:'pedidos-produccion', d:'Pedidos que entran por la tienda web.' },
+    { id:'tiendaw',  n:'Tienda web',    ic:'🌐', url:'tienda-web',         d:'Administrar productos, precios y fotos de la tienda online.' },
+    { id:'crm',      n:'CRM',           ic:'🤝', url:'crm',                d:'Clientes, historial de compras y seguimiento.' },
+    { id:'opin',     n:'Opiniones',     ic:'⭐', url:'opiniones',          d:'Lo que dicen los clientes de sus pedidos.' },
+  ]},
+  { id:'ope', nombre:'Operación', color:'#c9822b', apps:[
+    { id:'caja',     n:'Caja',          ic:'💵', url:'caja',               d:'Venta en tienda, boletas, cierre de caja, egresos.' },
+    { id:'mesas',    n:'Mesas',         ic:'🍽️', url:'mesas',              d:'Atención en salón por mesa.' },
+    { id:'cocina',   n:'Cocina',        ic:'👩‍🍳', url:'cocina',             d:'Comandas que llegan a cocina.' },
+    { id:'comanda',  n:'Comanda',       ic:'📝', url:'comanda-kadima',     d:'Toma de comandas.' },
+  ]},
+  { id:'log', nombre:'Logística & Producción', color:'#5f7d3a', apps:[
+    { id:'prod',     n:'Producción',    ic:'🥐', url:'produccion',         d:'Plan y registro de producción diaria.' },
+    { id:'recetas',  n:'Recetas',       ic:'📖', url:'recetas',            d:'Fichas técnicas, insumos y precios de productos.' },
+    { id:'almacen',  n:'Almacén',       ic:'📦', url:'almacen',            d:'Ingresos, salidas, transferencias y mermas.' },
+    { id:'invent',   n:'Inventario',    ic:'🔢', url:'inventario',         d:'Conteo de stock.' },
+    { id:'cierres',  n:'Cierre stock',  ic:'📋', url:'cierre_stock',       d:'Resumen del cierre de stock.' },
+    { id:'logis',    n:'Logística',     ic:'🚚', url:'logistica',          d:'Compras, proveedores y despacho a tienda.' },
+    { id:'oc',       n:'Orden compra',  ic:'🧾', url:'plantilla_orden_compra', d:'Plantilla de orden de compra.' },
+  ]},
+  { id:'fin', nombre:'Finanzas', color:'#2f5f7a', apps:[
+    { id:'panel',    n:'Panel',         ic:'📊', url:'panel',              d:'Ventas, caja, rentabilidad, flujo y egresos.' },
+    { id:'compr',    n:'Comprobantes',  ic:'🧾', url:'comprobantes',       d:'Boletas, facturas, notas, por cobrar y Excel.' },
+    { id:'costos',   n:'Costos',        ic:'💲', url:'costos',             d:'Costos y márgenes por producto.' },
+    { id:'gestion',  n:'Gestión',       ic:'⚙️', url:'gestion',            d:'Usuarios, productos, cajas y configuración.' },
+    { id:'hist',     n:'Histórico',     ic:'📚', url:'historico',          d:'Importar el histórico de restaurant.pe.' },
+    { id:'profor',   n:'Proforma',      ic:'📄', url:'Proforma_Kadima',    d:'Cotizaciones para clientes corporativos.' },
+  ]},
+  { id:'rh', nombre:'RH', color:'#6b4a7a', apps:[
+    { id:'rh',       n:'RH',            ic:'👥', url:'rh',                 d:'Trabajadores, horarios y asistencia.' },
+    { id:'horario',  n:'Horario',       ic:'🗓️', url:'horario',            d:'Horario semanal del equipo.' },
+    { id:'mi',       n:'Mi portal',     ic:'🙋', url:'mi',                 d:'Mi horario, mis marcaciones y mis boletas.' },
+  ]},
+];
+
+// ===== Enlaces públicos (para compartir con clientes, no requieren permiso) =====
+const PUBLICOS = [
+  ['Carta', 'carta'], ['Haz tu pedido', 'pedidos'], ['Reserva salón', 'reservas_salon_kadima'],
+  ['¿Qué tal tu pedido?', 'opina'], ['Libro de reclamaciones', 'libro_reclamaciones_kadima'],
+  ['Política de cambios', 'politica_cambios_kadima'], ['Términos', 'terminos_kadima'], ['Trabaja con nosotros', 'postula'],
+];
+
+// ===== Perfiles (en la versión real vienen de Supabase según el PIN de cada persona) =====
+const TODAS = CLUSTERS.flatMap(c => c.apps.map(a => a.id));
+const PERFILES = {
+  ADMIN: { nom:'Diego',  rol:'Administración',        apps: TODAS },
+  CAJA:  { nom:'Delia',  rol:'Caja y tienda',         apps:['caja','mesas','cocina','comanda','encargos','webped','mi'] },
+  PROD:  { nom:'Luis',   rol:'Producción',            apps:['prod','recetas','almacen','invent','cierres','webped','mi'] },
+  LOGI:  { nom:'Ana',    rol:'Logística',             apps:['logis','almacen','invent','cierres','oc','prod','mi'] },
+  PEDI:  { nom:'Rosa',   rol:'Pedidos y clientes',    apps:['encargos','webped','crm','opin','profor','mi'] },
+  COLAB: { nom:'Carlos', rol:'Colaborador',           apps:['mi'] },
+};
+
+const $ = id => document.getElementById(id);
+let yo = null, sel = null;
+
+$('f-login').onsubmit = e => {
+  e.preventDefault();
+  const cod = $('l-cod').value.trim().toUpperCase(), pin = $('l-pin').value.trim();
+  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'La clave tiene 4 números.';
+  if (!PERFILES[cod] || pin !== '1234') return $('l-err').textContent = 'Código o clave incorrectos.';
+  yo = PERFILES[cod]; $('l-err').textContent = '';
+  $('u-nom').textContent = yo.nom; $('u-rol').textContent = yo.rol;
+  $('login').classList.add('oculto'); $('portal').classList.remove('oculto');
+  dibujar(); lado(null);
+};
+$('b-salir').onclick = () => { yo = null; $('l-pin').value = ''; $('portal').classList.add('oculto'); $('login').classList.remove('oculto'); };
+
+// ===== Rueda =====
+const C = 500, R0 = 165, R1 = 395, R2 = 470;   // centro, anillo de apps, anillo de clústeres
+const pol = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)];
+function arco(r1, r2, a1, a2) {
+  const g = a2 - a1 > Math.PI ? 1 : 0, [x1, y1] = pol(r2, a1), [x2, y2] = pol(r2, a2), [x3, y3] = pol(r1, a2), [x4, y4] = pol(r1, a1);
+  return `M${x1},${y1} A${r2},${r2} 0 ${g} 1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 ${g} 0 ${x4},${y4} Z`;
+}
+function dibujar() {
+  const total = TODAS.length, paso = 2 * Math.PI / total, gap = 0.012;
+  let a = -Math.PI / 2 - paso * CLUSTERS[0].apps.length / 2, svg = '', defs = '';
+  CLUSTERS.forEach((c, ci) => {
+    const a0 = a, a1 = a + paso * c.apps.length;
+    // anillo exterior: nombre del clúster sobre un arco
+    svg += `<path d="${arco(R1 + 8, R2, a0 + gap, a1 - gap)}" fill="${c.color}" opacity=".95"/>`;
+    const mid = (a0 + a1) / 2, abajo = Math.sin(mid) > 0.15, rt = (R1 + 8 + R2) / 2;
+    const [sx, sy] = pol(rt, abajo ? a1 - gap : a0 + gap), [ex, ey] = pol(rt, abajo ? a0 + gap : a1 - gap);
+    defs += `<path id="tc${ci}" d="M${sx},${sy} A${rt},${rt} 0 0 ${abajo ? 0 : 1} ${ex},${ey}"/>`;
+    svg += `<text fill="#fff" font-size="25" font-weight="700" letter-spacing="1" dy="9"><textPath href="#tc${ci}" startOffset="50%" text-anchor="middle">${c.nombre.toUpperCase()}</textPath></text>`;
+    // anillo interior: una porción por aplicación
+    c.apps.forEach(ap => {
+      const b0 = a, b1 = a + paso, on = yo.apps.includes(ap.id), m = (b0 + b1) / 2;
+      const [ix, iy] = pol(R1 - 38, m), [tx, ty] = pol((R0 + R1) / 2 - 22, m);
+      let rot = m * 180 / Math.PI; if (Math.cos(m) < 0) rot += 180;   // texto a lo largo del radio, siempre legible
+      svg += `<g class="seg${on ? '' : ' off'}" data-id="${ap.id}">
+        <path d="${arco(R0, R1, b0 + gap / 2, b1 - gap / 2)}" fill="${on ? c.color : '#d9d4ce'}" opacity="${on ? (sel === ap.id ? 1 : .82) : 1}" stroke="${sel === ap.id ? '#2b1a14' : 'none'}" stroke-width="4"/>
+        <text x="${ix}" y="${iy}" font-size="30" text-anchor="middle" dominant-baseline="central" ${on ? '' : 'opacity=".35" style="filter:grayscale(1)"'}>${ap.ic}</text>
+        <text x="${tx}" y="${ty}" transform="rotate(${rot} ${tx} ${ty})" font-size="18" font-weight="600" fill="${on ? '#fff' : '#9a928a'}" text-anchor="middle" dominant-baseline="central">${ap.n}</text>
+      </g>`;
+      a = b1;
+    });
+  });
+  // centro
+  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 12}" fill="#fff"/>
+    <circle cx="${C}" cy="${C}" r="${R0 - 12}" fill="none" stroke="#8b0a14" stroke-width="3"/>
+    <text x="${C}" y="${C - 30}" text-anchor="middle" font-family="Georgia,serif" font-size="58" font-weight="700" fill="#8b0a14">Kadima</text>
+    <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="20" fill="#7a6b62">Hola, ${yo.nom}</text>
+    <text x="${C}" y="${C + 50}" text-anchor="middle" font-size="17" fill="#8b0a14" font-weight="600">${yo.apps.length} de ${TODAS.length} apps</text>`;
+  $('rueda').innerHTML = `<defs>${defs}</defs>` + svg;
+  $('rueda').querySelectorAll('.seg').forEach(g => g.onclick = () => { sel = g.dataset.id; dibujar(); lado(sel); });
+  $('leyenda').innerHTML = CLUSTERS.map(c => `<span><i style="background:${c.color}"></i>${c.nombre}</span>`).join('') + `<span><i style="background:#d9d4ce"></i>Sin acceso</span>`;
+}
+function lado(id) {
+  const pub = `<div class="pub"><h4>🔗 Enlaces para clientes</h4>${PUBLICOS.map(([n, u]) => `<button data-u="${u}"><span>${n}</span><span>Copiar</span></button>`).join('')}</div>`;
+  if (!id) { $('lado').innerHTML = `<h3>Elige una aplicación</h3><p>Toca un segmento de la rueda. Las que están en gris no están habilitadas para tu perfil.</p>${pub}`; }
+  else {
+    const c = CLUSTERS.find(c => c.apps.some(a => a.id === id)), ap = c.apps.find(a => a.id === id), on = yo.apps.includes(id);
+    $('lado').innerHTML = `<p style="color:${c.color};font-weight:700;margin:0 0 4px">${c.nombre}</p><h3>${ap.ic} ${ap.n}</h3>
+      <div class="det">${ap.d}</div>
+      ${on ? `<a class="abrir" href="${BASE + ap.url}" target="_blank" rel="noopener">Abrir ${ap.n} →</a>` : `<div class="bloq">🔒 No tienes acceso a esta aplicación.<br>Pídelo a administración.</div>`}${pub}`;
+  }
+  $('lado').querySelectorAll('[data-u]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(BASE + b.dataset.u); } catch (e) {}
+    const t = document.createElement('div'); t.className = 'toast'; t.textContent = 'Link copiado: kadima.pe/' + b.dataset.u;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 1800);
+  });
+}
+</script>
+</body>
+</html>
