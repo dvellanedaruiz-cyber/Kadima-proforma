@@ -561,7 +561,8 @@ function tabAcc() {
     </div>
     <div class="bloque"><h3>Qué abre cada rol</h3><p class="ayuda">El rol decide a qué apps puede entrar con su PIN.</p>
       <div class="roles">${ROLES.map(([k, n, d]) => `<div><b>${n}</b>${d}</div>`).join('')}</div></div>
-    ${bloqueClavesPortal()}`;
+    ${bloqueClavesPortal()}
+    ${bloqueAppsPortal()}`;
   $('b-acc').onclick = () => nuevoAcceso(null);
   $('b-link-mi').onclick = async () => { try { await navigator.clipboard.writeText(URL_PORTAL); toast('✓ Link copiado: ' + URL_PORTAL); } catch (e) { prompt('Copia este link:', URL_PORTAL); } };
   $('main').onclick = e => {
@@ -572,6 +573,7 @@ function tabAcc() {
     const cp = e.target.dataset.cpin, qp = e.target.dataset.qpin;
     if (cp) clavePortal(st.trab.find(t => t.id === Number(cp)));
     if (qp) quitarClavePortal(st.trab.find(t => t.id === Number(qp)));
+    const pa = e.target.dataset.papps; if (pa) appsPortal(st.trab.find(t => t.id === Number(pa)));
   };
 }
 function nuevoAcceso(trabId) { editarAcceso({ id: null, nombre: '', rol: 'caja', pin: pinAlAzar(null), activo: true, trabajador_id: trabId }); }
@@ -1023,6 +1025,51 @@ async function generarMes(mes, filas, existentes, sobre) {
   cerrarModal();
   alert(`✓ Horario de ${MESES[Number(mes.slice(5)) - 1]} generado: ${lista.length} días pintados.` + (saltados ? `\n${saltados} día(s) ya tenían turno y no se cambiaron.` : '') + (protegidos ? `\n${protegidos} día(s) con vacaciones, permiso, descanso médico o ausencia se respetaron.` : ''));
   st.hor.lunes = new Date(desde); tabHor();
+}
+
+// ===================== APPS DEL PORTAL KADIMA (kadima.pe/portal) =====================
+// misma lista que portal.html (si se agrega una app, agregarla en los dos)
+const PORTAL_GRUPOS = [
+  ['Clientes', '#b3413a', [['encargos', '🎂 Encargos'], ['webped', '🛒 Pedidos web'], ['tiendaw', '🌐 Tienda web'], ['crm', '🤝 CRM'], ['opin', '⭐ Opiniones']]],
+  ['Operación', '#c9822b', [['caja', '💵 Caja'], ['mesas', '🍽️ Mesas'], ['cocina', '👩‍🍳 Cocina'], ['comanda', '📝 Comanda']]],
+  ['Logística & Producción', '#5f7d3a', [['prod', '🥐 Producción'], ['recetas', '📖 Recetas'], ['almacen', '📦 Almacén'], ['invent', '🔢 Inventario'], ['cierres', '📋 Cierre stock'], ['logis', '🚚 Logística'], ['oc', '🧾 Orden compra']]],
+  ['Finanzas', '#2f5f7a', [['panel', '📊 Panel'], ['compr', '🧾 Comprobantes'], ['costos', '💲 Costos'], ['gestion', '⚙️ Gestión'], ['hist', '📚 Histórico'], ['profor', '📄 Proforma']]],
+  ['RH', '#6b4a7a', [['rh', '👥 RH'], ['horario', '🗓️ Horario'], ['mi', '🙋 Mi portal']]],
+];
+const PORTAL_TOTAL = PORTAL_GRUPOS.reduce((a, g) => a + g[2].length, 0);
+function bloqueAppsPortal() {
+  const act = st.trab.filter(t => t.activo);
+  return `<div class="bloque"><h3>Apps del Portal Kadima</h3>
+    <p class="ayuda">En <b>kadima.pe/portal</b> cada trabajador entra con su <b>código</b> y su <b>clave del portal</b> (la misma de kadima.pe/mi). Ve a color las apps que marques aquí; las demás le salen en gris.</p>
+    <div class="tablawrap"><table class="t"><tr><th>Trabajador</th><th>Código</th><th>Apps habilitadas</th><th></th></tr>
+      ${act.map(t => { const a = t.portal_apps || []; return `<tr><td><b>${esc(t.nombre_corto)}</b></td><td class="cod">${esc(t.codigo)}</td>
+        <td>${PORTAL_GRUPOS.map(([g, c, apps]) => { const n = apps.filter(x => a.includes(x[0])).length; return n ? `<span class="tag" style="background:${c}1f;color:${c}">${g} ${n}/${apps.length}</span> ` : ''; }).join('') || '<span class="tag med">Ninguna</span>'}</td>
+        <td class="n"><button class="btn gris peq" data-papps="${t.id}">✏️ Elegir apps</button></td></tr>`; }).join('')}
+    </table></div></div>`;
+}
+function appsPortal(t) {
+  const a = new Set(t.portal_apps || []);
+  abrirModal(`<div class="cab"><h3>Apps del portal · ${esc(t.nombre_corto)}</h3><button class="cerrar" id="pa-x">×</button></div>
+    <p class="ayuda">Marca lo que <b>${esc(t.nombre_corto)}</b> puede abrir desde kadima.pe/portal.</p>
+    ${PORTAL_GRUPOS.map(([g, c, apps], gi) => `<div style="margin:0 0 12px;border-left:4px solid ${c};padding-left:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:${c}">${g}</b><span class="esp"></span>
+        <button class="btn gris peq" type="button" data-pg="${gi}" data-pv="1">Todas</button><button class="btn gris peq" type="button" data-pg="${gi}" data-pv="0">Ninguna</button></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 16px">${apps.map(([k, n]) => `<label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" data-papp="${k}" data-gi="${gi}" ${a.has(k) ? 'checked' : ''} style="width:auto"> ${n}</label>`).join('')}</div></div>`).join('')}
+    <div class="error" id="pa-err"></div>
+    <div class="pie"><button class="btn gris" id="pa-todo" type="button">Todo</button><span class="esp"></span><button class="btn gris" id="pa-no">Cancelar</button><button class="btn" id="pa-ok">Guardar</button></div>`);
+  const cajas = () => [...document.querySelectorAll('[data-papp]')];
+  $('pa-x').onclick = $('pa-no').onclick = cerrarModal;
+  $('pa-todo').onclick = () => cajas().forEach(c => c.checked = true);
+  document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => cajas().filter(c => c.dataset.gi === b.dataset.pg).forEach(c => c.checked = b.dataset.pv === '1'));
+  $('pa-ok').onclick = async () => {
+    const apps = cajas().filter(c => c.checked).map(c => c.dataset.papp);
+    $('pa-ok').disabled = true;
+    const r = await sb.from('trabajadores').update({ portal_apps: apps }).eq('id', t.id).select('id');
+    $('pa-ok').disabled = false;
+    if (r.error) return $('pa-err').textContent = /portal_apps/.test(r.error.message) ? 'Falta correr 101_portal_kadima.sql en Supabase.' : errTxt(r.error);
+    if (!(r.data || []).length) return $('pa-err').textContent = 'No se guardó: entra con la cuenta de administrador.';
+    t.portal_apps = apps; cerrarModal(); tabAcc(); toast(`✓ ${t.nombre_corto}: ${apps.length} de ${PORTAL_TOTAL} apps`);
+  };
 }
 
 // ===================== CLAVE DEL PORTAL (kadima.pe/mi) =====================

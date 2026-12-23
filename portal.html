@@ -70,13 +70,13 @@
     <h1>Portal Kadima</h1>
     <p class="sub">Entra con tu código y tu clave</p>
     <label for="l-cod">Código</label>
-    <input id="l-cod" autocomplete="username" placeholder="Ej. K001" required>
+    <input id="l-cod" autocomplete="username" placeholder="Ej. T001" required>
     <label for="l-pin">Clave (4 números)</label>
     <input id="l-pin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required>
-    <button class="btn">Entrar</button>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:14px"><input type="checkbox" id="l-rec" style="width:auto"> Recordarme en este equipo</label>
+    <button class="btn" id="l-ok">Entrar</button>
     <div class="err" id="l-err"></div>
-    <div class="demo"><b>Propuesta · perfiles de prueba</b> (clave 1234):<br>
-      ADMIN · CAJA · PROD · LOGI · PEDI · COLAB</div>
+    <div class="demo">Es la misma clave de <b>kadima.pe/mi</b>. Si no la tienes, pídela a administración.</div>
   </form>
 </section>
 
@@ -100,7 +100,9 @@
   </main>
 </section>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.79.0/dist/umd/supabase.js"></script>
 <script>
+const sb = supabase.createClient('https://odhcnrjbmydjghafichc.supabase.co', 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK', { auth: { persistSession: false } });
 const BASE = 'https://kadima.pe/';
 
 // ===== Clústeres y aplicaciones (todo el ecosistema) =====
@@ -149,31 +151,45 @@ const PUBLICOS = [
   ['Política de cambios', 'politica_cambios_kadima'], ['Términos', 'terminos_kadima'], ['Trabaja con nosotros', 'postula'],
 ];
 
-// ===== Perfiles (en la versión real vienen de Supabase según el PIN de cada persona) =====
 const TODAS = CLUSTERS.flatMap(c => c.apps.map(a => a.id));
-const PERFILES = {
-  ADMIN: { nom:'Diego',  rol:'Administración',        apps: TODAS },
-  CAJA:  { nom:'Delia',  rol:'Caja y tienda',         apps:['caja','mesas','cocina','comanda','encargos','webped','mi'] },
-  PROD:  { nom:'Luis',   rol:'Producción',            apps:['prod','recetas','almacen','invent','cierres','webped','mi'] },
-  LOGI:  { nom:'Ana',    rol:'Logística',             apps:['logis','almacen','invent','cierres','oc','prod','mi'] },
-  PEDI:  { nom:'Rosa',   rol:'Pedidos y clientes',    apps:['encargos','webped','crm','opin','profor','mi'] },
-  COLAB: { nom:'Carlos', rol:'Colaborador',           apps:['mi'] },
-};
-
 const $ = id => document.getElementById(id);
-let yo = null, sel = null;
+const LS = 'kadima_portal';
+const guarda = (k, v) => { try { v == null ? localStorage.removeItem(LS + k) : localStorage.setItem(LS + k, v); } catch (e) {} };
+const lee = k => { try { return localStorage.getItem(LS + k) || sessionStorage.getItem(LS + k); } catch (e) { return null; } };
+let yo = null;
 
-$('f-login').onsubmit = e => {
-  e.preventDefault();
-  const cod = $('l-cod').value.trim().toUpperCase(), pin = $('l-pin').value.trim();
-  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'La clave tiene 4 números.';
-  if (!PERFILES[cod] || pin !== '1234') return $('l-err').textContent = 'Código o clave incorrectos.';
-  yo = PERFILES[cod]; $('l-err').textContent = '';
-  $('u-nom').textContent = yo.nom; $('u-rol').textContent = yo.rol;
+async function entrar(cod, pin, auto) {
+  const { data, error } = await sb.rpc('hub_entrar', { p_codigo: cod, p_pin: pin });
+  if (error) throw new Error(/hub_entrar/.test(error.message) ? 'Falta correr 101_portal_kadima.sql en Supabase.' : /fetch|network/i.test(error.message) ? 'Sin conexión a internet.' : error.message);
+  if (!data || !data.ok) throw new Error(data?.error || 'Código o clave incorrectos.');
+  yo = { nom: data.yo.nombre_corto, cod: data.yo.codigo, apps: (data.apps || []).filter(a => TODAS.includes(a)) };
+  $('u-nom').textContent = yo.nom; $('u-rol').textContent = yo.cod;
   $('login').classList.add('oculto'); $('portal').classList.remove('oculto');
   grupo = null; dibujar(); lado();
+}
+$('f-login').onsubmit = async e => {
+  e.preventDefault();
+  const cod = $('l-cod').value.trim().toUpperCase(), pin = $('l-pin').value.trim();
+  $('l-err').textContent = '';
+  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'La clave tiene 4 números.';
+  $('l-ok').disabled = true;
+  try {
+    await entrar(cod, pin);
+    guarda('cod', cod);
+    if ($('l-rec').checked) guarda('pin', pin); else { guarda('pin', null); try { sessionStorage.setItem(LS + 'pin', pin); } catch (e) {} }
+  } catch (er) { $('l-err').textContent = er.message; }
+  $('l-ok').disabled = false;
 };
-$('b-salir').onclick = () => { yo = null; $('l-pin').value = ''; $('portal').classList.add('oculto'); $('login').classList.remove('oculto'); };
+$('b-salir').onclick = () => {
+  yo = null; guarda('pin', null); try { sessionStorage.removeItem(LS + 'pin'); } catch (e) {}
+  $('l-pin').value = ''; $('portal').classList.add('oculto'); $('login').classList.remove('oculto');
+};
+// al abrir: si ya entró antes en este equipo, entra solo
+(async () => {
+  const cod = lee('cod'), pin = lee('pin');
+  if (cod) $('l-cod').value = cod;
+  if (cod && pin) { try { await entrar(cod, pin); } catch (e) { guarda('pin', null); } }
+})();
 
 // ===== Rueda: solo los 5 grupos (grandes y legibles); las apps se ven al lado como tarjetas =====
 const IC_CL = { cli:'🤝', ope:'💵', log:'🥐', fin:'📊', rh:'👥' };
