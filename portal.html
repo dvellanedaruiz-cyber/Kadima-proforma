@@ -68,15 +68,15 @@
   <form class="tarjeta" id="f-login">
     <div class="logo">K</div>
     <h1>Portal Kadima</h1>
-    <p class="sub">Entra con tu código y tu clave</p>
+    <p class="sub">Entra con tu código y tu PIN</p>
     <label for="l-cod">Código</label>
     <input id="l-cod" autocomplete="username" placeholder="Ej. T001" required>
-    <label for="l-pin">Clave (4 números)</label>
+    <label for="l-pin">PIN (4 números)</label>
     <input id="l-pin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:14px"><input type="checkbox" id="l-rec" style="width:auto"> Recordarme en este equipo</label>
     <button class="btn" id="l-ok">Entrar</button>
     <div class="err" id="l-err"></div>
-    <div class="demo">Es la misma clave de <b>kadima.pe/mi</b>. Si no la tienes, pídela a administración.</div>
+    <div class="demo">Es el mismo <b>PIN</b> que usas en las apps (caja, encargos…). Si no lo tienes, pídelo a administración.</div>
   </form>
 </section>
 
@@ -171,7 +171,7 @@ $('f-login').onsubmit = async e => {
   e.preventDefault();
   const cod = $('l-cod').value.trim().toUpperCase(), pin = $('l-pin').value.trim();
   $('l-err').textContent = '';
-  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'La clave tiene 4 números.';
+  if (!/^\d{4}$/.test(pin)) return $('l-err').textContent = 'El PIN tiene 4 números.';
   $('l-ok').disabled = true;
   try {
     await entrar(cod, pin);

@@ -1040,7 +1040,7 @@ const PORTAL_TOTAL = PORTAL_GRUPOS.reduce((a, g) => a + g[2].length, 0);
 function bloqueAppsPortal() {
   const act = st.trab.filter(t => t.activo);
   return `<div class="bloque"><h3>Apps del Portal Kadima</h3>
-    <p class="ayuda">En <b>kadima.pe/portal</b> cada trabajador entra con su <b>código</b> y su <b>clave del portal</b> (la misma de kadima.pe/mi). Ve a color las apps que marques aquí; las demás le salen en gris.</p>
+    <p class="ayuda">En <b>kadima.pe/portal</b> cada trabajador entra con su <b>código</b> y su <b>PIN de las apps</b> (si no tiene PIN, con su clave de kadima.pe/mi). Ve a color las apps que marques aquí; las demás le salen en gris.</p>
     <div class="tablawrap"><table class="t"><tr><th>Trabajador</th><th>Código</th><th>Apps habilitadas</th><th></th></tr>
       ${act.map(t => { const a = t.portal_apps || []; return `<tr><td><b>${esc(t.nombre_corto)}</b></td><td class="cod">${esc(t.codigo)}</td>
         <td>${PORTAL_GRUPOS.map(([g, c, apps]) => { const n = apps.filter(x => a.includes(x[0])).length; return n ? `<span class="tag" style="background:${c}1f;color:${c}">${g} ${n}/${apps.length}</span> ` : ''; }).join('') || '<span class="tag med">Ninguna</span>'}</td>
