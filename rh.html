@@ -564,6 +564,7 @@ function tabAcc() {
     ${bloqueClavesPortal()}
     ${bloqueAppsPortal()}`;
   $('b-acc').onclick = () => nuevoAcceso(null);
+  $('b-igualar').onclick = igualarTodas;
   $('b-link-mi').onclick = async () => { try { await navigator.clipboard.writeText(URL_PORTAL); toast('✓ Link copiado: ' + URL_PORTAL); } catch (e) { prompt('Copia este link:', URL_PORTAL); } };
   $('main').onclick = e => {
     const v = e.target.dataset.ver, ed = e.target.dataset.ed, cr = e.target.dataset.crear;
@@ -613,6 +614,7 @@ function editarAcceso(u) {
     const r = n ? await sb.from('usuarios').insert(datos) : await sb.from('usuarios').update(datos).eq('id', u.id);
     $('ac-ok').disabled = false;
     if (r.error) return $('ac-err').textContent = errTxt(r.error);
+    if (activo && datos.trabajador_id) await igualarClave(datos.trabajador_id, pin);   // clave de kadima.pe/mi = PIN
     await cargarTodo(); cerrarModal(); toast(n ? `✓ Acceso creado · PIN ${pin}` : '✓ Acceso guardado'); irTab(st.tab);
   };
 }
@@ -1075,15 +1077,31 @@ function appsPortal(t) {
 // ===================== CLAVE DEL PORTAL (kadima.pe/mi) =====================
 function bloqueClavesPortal() {
   const act = st.trab.filter(t => t.activo);
+  const pinDe = t => (accesoDe(t).find(u => u.pin) || {}).pin;
   return `<div class="bloque"><div class="barra-acc"><div><h3>Clave del portal del trabajador</h3>
-      <p class="ayuda" style="margin:0">Con su <b>código</b> y esta <b>clave de 4 dígitos</b> cada uno entra a <b>kadima.pe/mi</b> para ver su horario y pedir intercambios, permisos o adelantos. Es distinta al PIN de las apps.</p></div>
-      <span class="esp"></span><button class="btn sec peq" id="b-link-mi">🔗 Copiar link del portal</button></div>
-    <div class="tablawrap"><table class="t"><tr><th>Trabajador</th><th>Código</th><th>Clave del portal</th><th></th></tr>
+      <p class="ayuda" style="margin:0">La clave de <b>kadima.pe/mi</b> es <b>el mismo PIN</b> de las apps. Cuando creas o cambias un PIN arriba, la clave se actualiza sola.</p></div>
+      <span class="esp"></span><button class="btn peq" id="b-igualar">🔄 Igualar todas al PIN</button><button class="btn sec peq" id="b-link-mi">🔗 Copiar link del portal</button></div>
+    <div class="tablawrap"><table class="t"><tr><th>Trabajador</th><th>Código</th><th>Clave del portal</th></tr>
       ${act.map(t => `<tr><td><b>${esc(t.nombre_corto)}</b></td><td class="cod">${esc(t.codigo)}</td>
-        <td>${t.portal_pin_en ? `<span class="tag ok">✓ Tiene clave</span> <span class="cod">desde ${fechaTxt(String(t.portal_pin_en).slice(0, 10))}</span>` : '<span class="tag med">Sin clave</span>'}</td>
-        <td class="n"><button class="btn ${t.portal_pin_en ? 'gris' : ''} peq" data-cpin="${t.id}">${t.portal_pin_en ? 'Cambiar clave' : '+ Crear clave'}</button>
-          ${t.portal_pin_en ? `<button class="btn gris peq" data-qpin="${t.id}">Quitar</button>` : ''}</td></tr>`).join('')}
+        <td>${pinDe(t) ? '<span class="tag ok">✓ Usa su PIN</span>' : '<span class="tag med">Sin PIN · créale un acceso arriba</span>'}</td></tr>`).join('')}
     </table></div></div>`;
+}
+// la clave de kadima.pe/mi = PIN de las apps
+async function igualarClave(trabId, pin) {
+  if (!trabId || !/^\d{4}$/.test(pin || '')) return null;
+  const r = await sb.rpc('rh_set_pin_portal', { p_trabajador: trabId, p_pin: pin });
+  if (!r.error) { const t = st.trab.find(x => x.id === trabId); if (t) t.portal_pin_en = new Date().toISOString(); }
+  return r.error;
+}
+async function igualarTodas() {
+  const b = $('b-igualar'); b.disabled = true; b.textContent = 'Igualando…';
+  let ok = 0, mal = 0;
+  for (const t of st.trab.filter(x => x.activo)) {
+    const u = accesoDe(t).find(x => x.pin); if (!u) continue;
+    (await igualarClave(t.id, u.pin)) ? mal++ : ok++;
+  }
+  b.disabled = false; b.textContent = '🔄 Igualar todas al PIN';
+  toast(mal ? `⚠ ${ok} igualadas, ${mal} con error` : `✓ ${ok} claves iguales a su PIN`);
 }
 function clavePortal(t) {
   const azar = () => { const malos = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '0123']); let p; do { p = String(Math.floor(Math.random() * 10000)).padStart(4, '0'); } while (malos.has(p)); return p; };
