@@ -788,6 +788,7 @@ function pintarHor0() {
         <button class="btn gris peq" id="h-limpiar">Limpiar semana</button>`}
         <span class="esp"></span>
         <button class="btn gris peq" id="h-excel">⬇ Descargar Excel</button>
+        <button class="btn sec peq" id="h-plant" title="Excel con el horario actual para editarlo y volver a subirlo">⬇ Plantilla para editar</button>
         <label class="btn gris peq" style="cursor:pointer">⬆ Importar horario<input type="file" id="h-imp" accept=".xlsx,.xls,.csv" class="oculto"></label>
         <button class="btn peq" id="h-link">🔗 Link para el equipo</button>
       </div>
@@ -814,6 +815,7 @@ function pintarHor0() {
   $('h-gen').onclick = abrirGenerarMes;
   if (!esMes) { $('h-copiar').onclick = () => copiarSemana(trabs); $('h-limpiar').onclick = () => limpiarSemana(trabs, fechas); }
   $('h-excel').onclick = () => excelSemana(trabs, fechas);
+  $('h-plant').onclick = () => plantillaHorario(trabs, fechas);
   $('h-imp').onchange = e => { const fl = e.target.files[0]; e.target.value = ''; if (fl) importarHorario(fl); };
   $('h-link').onclick = async () => { try { await navigator.clipboard.writeText(URL_HORARIO); toast('✓ Link copiado: ' + URL_HORARIO); } catch (e) { prompt('Copia este link y compártelo en el grupo:', URL_HORARIO); } };
   $('main').querySelectorAll('[data-gt]').forEach(b => b.onclick = () => guardarTurno(b.dataset.gt));
@@ -875,6 +877,46 @@ function excelSemana(trabs, fechas) {
   const ws = XLSX.utils.aoa_to_sheet(filas); ws['!cols'] = [{ wch: 16 }, { wch: 12 }, ...fechas.map(() => ({ wch: esMes ? 7 : 18 }))];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Horario'); XLSX.writeFile(wb, `horario_${fechas[0]}.xlsx`);
 }
+// plantilla editable: una fila por trabajador, una columna por día, con los turnos que ya están cargados
+function plantillaHorario(trabs, fechas) {
+  const h = st.hor, DS = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
+  const cab = ['Código', 'Trabajador', ...fechas.map(f => { const [y, m, d] = f.split('-'); return `${DS[new Date(+y, +m - 1, +d).getDay()]} ${d}/${m}/${y}`; })];
+  const filas = [cab, ...trabs.map(t => [t.codigo, t.nombre_corto, ...fechas.map(f => h.dias[t.id + '|' + f] || '')])];
+  const ws = XLSX.utils.aoa_to_sheet(filas);
+  ws['!cols'] = [{ wch: 8 }, { wch: 16 }, ...fechas.map(() => ({ wch: 12 }))];
+  const cods = st.turnos.filter(t => t.activo !== false);
+  const ins = XLSX.utils.aoa_to_sheet([
+    ['Cómo usar esta plantilla'],
+    ['1. En la hoja Horario escribe el código del turno en cada día (no cambies las columnas Código ni las fechas).'],
+    ['2. Casilla vacía = no se cambia lo que ya estaba. Escribe X para borrar el turno de ese día.'],
+    ['3. Guarda y súbelo en RH → Horarios → ⬆ Importar horario.'],
+    ['4. Puedes agregar más días copiando una columna y cambiando la fecha (formato "Lu 05/01/2027" o "05/01/2027").'],
+    [], ['Código', 'Turno', 'Horario'],
+    ...cods.map(t => [t.codigo, t.nombre, t.hora_inicio ? `${hora(t.hora_inicio)}–${hora(t.hora_fin)}` : '']),
+  ]);
+  ins['!cols'] = [{ wch: 10 }, { wch: 22 }, { wch: 16 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Horario'); XLSX.utils.book_append_sheet(wb, ins, 'Instrucciones');
+  XLSX.writeFile(wb, `plantilla_horario_${fechas[0]}_al_${fechas[fechas.length - 1]}.xlsx`);
+}
+// lee la plantilla en cuadrícula (Código | Trabajador | una columna por fecha)
+function filasCuadricula(hoja) {
+  const aoa = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '', raw: true });
+  const iCab = aoa.findIndex(r => r.some(c => ['codigo', 'trabajador'].includes(norm(c))) && r.some(c => fechaCab(c)));
+  if (iCab < 0) return null;
+  const cab = aoa[iCab], iCod = cab.findIndex(c => norm(c) === 'codigo'), iNom = cab.findIndex(c => norm(c) === 'trabajador');
+  const cols = cab.map((c, i) => [i, fechaCab(c)]).filter(x => x[1]);
+  const out = [];
+  aoa.slice(iCab + 1).forEach(r => {
+    const quien = String((iCod >= 0 && r[iCod]) || (iNom >= 0 && r[iNom]) || '').trim(); if (!quien) return;
+    cols.forEach(([i, f]) => { const v = String(r[i] ?? '').trim(); if (v) out.push({ Fecha: f, Trabajador: quien, Estado: v }); });
+  });
+  return out;
+}
+function fechaCab(c) {
+  if (typeof c === 'number' && c > 40000 && c < 60000) return fechaExcel(c);
+  const m = String(c).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/) || String(c).match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? fechaExcel(m[0]) || null : null;
+}
 // importa el formato de BD_Horario_Kadima: Fecha | Trabajador | Estado (T/M, T/T, D, A, V, P…)
 function codigoTurno(v) {
   const t = norm(v).replace(/\s/g, '');
@@ -886,29 +928,37 @@ function codigoTurno(v) {
 }
 async function importarHorario(file) {
   let filas;
-  try { const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true }); }
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const hoja = wb.Sheets['Horario'] || wb.Sheets[wb.SheetNames[0]];
+    filas = filasCuadricula(hoja) || XLSX.utils.sheet_to_json(hoja, { defval: '', raw: true });   // plantilla en cuadrícula o lista Fecha|Trabajador|Estado
+  }
   catch (e) { return alert('No se pudo leer el archivo: ' + e.message); }
   const col = (r, ...ns) => { const k = Object.keys(r).find(x => ns.includes(norm(x))); return k ? r[k] : ''; };
   const porNombre = {}; st.trab.forEach(t => { porNombre[norm(t.nombre_corto)] = t; porNombre[norm(t.nombres)] = porNombre[norm(t.nombres)] || t; porNombre[norm(t.codigo)] = t; });
-  const ok = new Map(), sinPersona = new Set(), sinTurno = new Set(); let malas = 0;
+  const ok = new Map(), borrar = new Map(), sinPersona = new Set(), sinTurno = new Set(); let malas = 0;
   filas.forEach(r => {
     const f = fechaExcel(col(r, 'fecha')), nom = String(col(r, 'trabajador', 'nombre', 'colaboradora', 'codigo', 'código')).trim(), est = col(r, 'estado', 'turno');
     if (!nom && !f) return;
     if (!f) { malas++; return; }
     const t = porNombre[norm(nom)]; if (!t) { sinPersona.add(nom); return; }
+    if (/^x$/i.test(String(est).trim())) { borrar.set(t.id + '|' + f, { tid: t.id, f }); ok.delete(t.id + '|' + f); return; }
     const c = codigoTurno(est); if (c === null) return; if (c === undefined) { sinTurno.add(String(est)); return; }
+    borrar.delete(t.id + '|' + f);
     ok.set(t.id + '|' + f, { trabajador_id: t.id, fecha: f, turno: c, actualizado_en: new Date().toISOString() });
   });
   const lista = [...ok.values()];
   const avisos = [sinPersona.size ? `Nombres que no están en Trabajadores (se saltan): ${[...sinPersona].slice(0, 12).join(', ')}` : '', sinTurno.size ? `Turnos que no reconozco (se saltan): ${[...sinTurno].slice(0, 12).join(', ')}` : '', malas ? `${malas} fila(s) sin fecha válida` : ''].filter(Boolean).join('\n');
-  if (!lista.length) return alert('No hay nada para importar.\n\nEl archivo debe tener las columnas Fecha, Trabajador y Estado.' + (avisos ? '\n\n' + avisos : ''));
-  const fs = lista.map(x => x.fecha).sort();
-  if (!confirm(`Se van a cargar ${lista.length} turnos, del ${fechaTxt(fs[0])} al ${fechaTxt(fs[fs.length - 1])}. Si un día ya tenía turno, se reemplaza.${avisos ? '\n\n' + avisos : ''}\n\n¿Continuar?`)) return;
+  const bl = [...borrar.values()];
+  if (!lista.length && !bl.length) return alert('No hay nada para importar.\n\nUsa la plantilla (⬇ Plantilla para editar) o un archivo con las columnas Fecha, Trabajador y Estado.' + (avisos ? '\n\n' + avisos : ''));
+  const fs = [...lista.map(x => x.fecha), ...bl.map(x => x.f)].sort();
+  if (!confirm(`Se van a cargar ${lista.length} turnos${bl.length ? ` y borrar ${bl.length}` : ''}, del ${fechaTxt(fs[0])} al ${fechaTxt(fs[fs.length - 1])}. Si un día ya tenía turno, se reemplaza.${avisos ? '\n\n' + avisos : ''}\n\n¿Continuar?`)) return;
+  for (const x of bl) { const r = await sb.from('horario_dias').delete().eq('trabajador_id', x.tid).eq('fecha', x.f); if (r.error) return alert('No se pudo borrar: ' + errTxt(r.error)); }
   for (let i = 0; i < lista.length; i += 500) {
     const r = await sb.from('horario_dias').upsert(lista.slice(i, i + 500), { onConflict: 'trabajador_id,fecha' });
     if (r.error) return alert(`Se cargaron ${i} y falló el resto: ${errTxt(r.error)}`);
   }
-  toast(`✓ ${lista.length} turnos importados`); tabHor();
+  toast(`✓ ${lista.length} turnos importados${bl.length ? ` · ${bl.length} borrados` : ''}`); tabHor();
 }
 async function guardarTurno(cod) {
   const tr = $('main').querySelector(`tr[data-c="${CSS.escape(cod)}"]`); const g = k => tr.querySelector(`[data-k="${k}"]`);
