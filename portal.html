@@ -30,11 +30,11 @@
   header .u { margin-left:auto; text-align:right; font-size:13px; line-height:1.3; }
   header .u small { opacity:.8; }
   header button { margin-left:12px; background:rgba(255,255,255,.15); color:#fff; border:0; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
-  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+  main { max-width:1200px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:20px; align-items:start; }
   @media (max-width:860px) { main { grid-template-columns:1fr; } }
   #rueda { width:100%; height:auto; display:block; }
   .seg { cursor:pointer; transition:transform .15s, filter .15s; transform-origin:500px 500px; }
-  .seg:hover { transform:scale(1.025); filter:brightness(1.07); }
+  .seg:hover { transform:scale(1.02); filter:brightness(1.07); }
   .seg.off { cursor:not-allowed; }
   .seg.off:hover { transform:none; filter:none; }
   .lado { background:#fff; border-radius:16px; padding:18px; box-shadow:0 4px 20px rgba(80,20,10,.08); position:sticky; top:16px; }
@@ -49,6 +49,15 @@
   .pub h4 { margin:0 0 8px; font-size:13px; }
   .pub button { display:flex; width:100%; justify-content:space-between; gap:8px; background:var(--crema); border:0; border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; cursor:pointer; color:var(--tinta); text-align:left; }
   .pub button span:last-child { color:var(--guinda); font-weight:600; white-space:nowrap; }
+  .apps { display:grid; gap:8px; }
+  .app { display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--crema); text-decoration:none; color:var(--tinta); border-left:5px solid var(--c); transition:transform .12s; }
+  a.app:hover { transform:translateX(3px); background:var(--crema2); }
+  .app .ic { font-size:28px; width:36px; text-align:center; }
+  .app b { display:block; font-size:15px; }
+  .app small { display:block; font-size:12px; color:#7a6b62; line-height:1.35; margin-top:2px; }
+  .app .fl { margin-left:auto; color:var(--c); font-size:20px; font-weight:700; }
+  .app.off { background:#efebe7; border-left-color:#cfc8c1; color:#9a928a; }
+  .app.off .ic { filter:grayscale(1); opacity:.4; }
   .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--tinta); color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; }
 </style>
 </head>
@@ -162,59 +171,50 @@ $('f-login').onsubmit = e => {
   yo = PERFILES[cod]; $('l-err').textContent = '';
   $('u-nom').textContent = yo.nom; $('u-rol').textContent = yo.rol;
   $('login').classList.add('oculto'); $('portal').classList.remove('oculto');
-  dibujar(); lado(null);
+  grupo = null; dibujar(); lado();
 };
 $('b-salir').onclick = () => { yo = null; $('l-pin').value = ''; $('portal').classList.add('oculto'); $('login').classList.remove('oculto'); };
 
-// ===== Rueda =====
-const C = 500, R0 = 165, R1 = 395, R2 = 470;   // centro, anillo de apps, anillo de clústeres
+// ===== Rueda: solo los 5 grupos (grandes y legibles); las apps se ven al lado como tarjetas =====
+const IC_CL = { cli:'🤝', ope:'💵', log:'🥐', fin:'📊', rh:'👥' };
+let grupo = null;
+const C = 500, R0 = 170, R1 = 470;
 const pol = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)];
 function arco(r1, r2, a1, a2) {
   const g = a2 - a1 > Math.PI ? 1 : 0, [x1, y1] = pol(r2, a1), [x2, y2] = pol(r2, a2), [x3, y3] = pol(r1, a2), [x4, y4] = pol(r1, a1);
   return `M${x1},${y1} A${r2},${r2} 0 ${g} 1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 ${g} 0 ${x4},${y4} Z`;
 }
+const misApps = c => c.apps.filter(a => yo.apps.includes(a.id)).length;
 function dibujar() {
-  const total = TODAS.length, paso = 2 * Math.PI / total, gap = 0.012;
-  let a = -Math.PI / 2 - paso * CLUSTERS[0].apps.length / 2, svg = '', defs = '';
-  CLUSTERS.forEach((c, ci) => {
-    const a0 = a, a1 = a + paso * c.apps.length;
-    // anillo exterior: nombre del clúster sobre un arco
-    svg += `<path d="${arco(R1 + 8, R2, a0 + gap, a1 - gap)}" fill="${c.color}" opacity=".95"/>`;
-    const mid = (a0 + a1) / 2, abajo = Math.sin(mid) > 0.15, rt = (R1 + 8 + R2) / 2;
-    const [sx, sy] = pol(rt, abajo ? a1 - gap : a0 + gap), [ex, ey] = pol(rt, abajo ? a0 + gap : a1 - gap);
-    defs += `<path id="tc${ci}" d="M${sx},${sy} A${rt},${rt} 0 0 ${abajo ? 0 : 1} ${ex},${ey}"/>`;
-    svg += `<text fill="#fff" font-size="25" font-weight="700" letter-spacing="1" dy="9"><textPath href="#tc${ci}" startOffset="50%" text-anchor="middle">${c.nombre.toUpperCase()}</textPath></text>`;
-    // anillo interior: una porción por aplicación
-    c.apps.forEach(ap => {
-      const b0 = a, b1 = a + paso, on = yo.apps.includes(ap.id), m = (b0 + b1) / 2;
-      const [ix, iy] = pol(R1 - 38, m), [tx, ty] = pol((R0 + R1) / 2 - 22, m);
-      let rot = m * 180 / Math.PI; if (Math.cos(m) < 0) rot += 180;   // texto a lo largo del radio, siempre legible
-      svg += `<g class="seg${on ? '' : ' off'}" data-id="${ap.id}">
-        <path d="${arco(R0, R1, b0 + gap / 2, b1 - gap / 2)}" fill="${on ? c.color : '#d9d4ce'}" opacity="${on ? (sel === ap.id ? 1 : .82) : 1}" stroke="${sel === ap.id ? '#2b1a14' : 'none'}" stroke-width="4"/>
-        <text x="${ix}" y="${iy}" font-size="30" text-anchor="middle" dominant-baseline="central" ${on ? '' : 'opacity=".35" style="filter:grayscale(1)"'}>${ap.ic}</text>
-        <text x="${tx}" y="${ty}" transform="rotate(${rot} ${tx} ${ty})" font-size="18" font-weight="600" fill="${on ? '#fff' : '#9a928a'}" text-anchor="middle" dominant-baseline="central">${ap.n}</text>
-      </g>`;
-      a = b1;
-    });
+  const paso = 2 * Math.PI / CLUSTERS.length, gap = 0.02;
+  let svg = '';
+  CLUSTERS.forEach((c, i) => {
+    const a0 = -Math.PI / 2 - paso / 2 + i * paso, a1 = a0 + paso, m = (a0 + a1) / 2, n = misApps(c), on = n > 0, act = grupo === c.id;
+    const [x, y] = pol((R0 + R1) / 2 + 10, m);
+    svg += `<g class="seg${on ? '' : ' off'}" data-g="${c.id}">
+      <path d="${arco(R0, act ? R1 + 18 : R1, a0 + gap, a1 - gap)}" fill="${on ? c.color : '#d9d4ce'}" opacity="${!grupo || act ? 1 : .55}" stroke="${act ? '#2b1a14' : 'none'}" stroke-width="5"/>
+      <text x="${x}" y="${y - 52}" font-size="62" text-anchor="middle" dominant-baseline="central" ${on ? '' : 'opacity=".35" style="filter:grayscale(1)"'}>${IC_CL[c.id]}</text>
+      ${c.nombre.split(' & ').map((t, k, arr) => `<text x="${x}" y="${y + 12 + k * 34 - (arr.length - 1) * 8}" font-size="${arr.length > 1 ? 28 : 34}" font-weight="700" fill="${on ? '#fff' : '#8f877f'}" text-anchor="middle" dominant-baseline="central">${t}${k < arr.length - 1 ? ' &amp;' : ''}</text>`).join('')}
+      <text x="${x}" y="${y + (c.nombre.includes('&') ? 92 : 62)}" font-size="21" fill="${on ? 'rgba(255,255,255,.9)' : '#8f877f'}" text-anchor="middle" dominant-baseline="central">${on ? `${n} de ${c.apps.length} apps` : '🔒 sin acceso'}</text>
+    </g>`;
   });
-  // centro
-  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 12}" fill="#fff"/>
-    <circle cx="${C}" cy="${C}" r="${R0 - 12}" fill="none" stroke="#8b0a14" stroke-width="3"/>
-    <text x="${C}" y="${C - 30}" text-anchor="middle" font-family="Georgia,serif" font-size="58" font-weight="700" fill="#8b0a14">Kadima</text>
-    <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="20" fill="#7a6b62">Hola, ${yo.nom}</text>
-    <text x="${C}" y="${C + 50}" text-anchor="middle" font-size="17" fill="#8b0a14" font-weight="600">${yo.apps.length} de ${TODAS.length} apps</text>`;
-  $('rueda').innerHTML = `<defs>${defs}</defs>` + svg;
-  $('rueda').querySelectorAll('.seg').forEach(g => g.onclick = () => { sel = g.dataset.id; dibujar(); lado(sel); });
-  $('leyenda').innerHTML = CLUSTERS.map(c => `<span><i style="background:${c.color}"></i>${c.nombre}</span>`).join('') + `<span><i style="background:#d9d4ce"></i>Sin acceso</span>`;
+  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 14}" fill="#fff" stroke="#8b0a14" stroke-width="3"/>
+    <text x="${C}" y="${C - 28}" text-anchor="middle" font-family="Georgia,serif" font-size="58" font-weight="700" fill="#8b0a14">Kadima</text>
+    <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="22" fill="#7a6b62">Hola, ${yo.nom}</text>
+    <text x="${C}" y="${C + 52}" text-anchor="middle" font-size="19" fill="#8b0a14" font-weight="600">${yo.apps.length} apps para ti</text>`;
+  $('rueda').innerHTML = svg;
+  $('rueda').querySelectorAll('.seg:not(.off)').forEach(g => g.onclick = () => { grupo = g.dataset.g; dibujar(); lado(); });
+  $('leyenda').innerHTML = 'Toca un grupo para ver sus aplicaciones.';
 }
-function lado(id) {
+function lado() {
   const pub = `<div class="pub"><h4>🔗 Enlaces para clientes</h4>${PUBLICOS.map(([n, u]) => `<button data-u="${u}"><span>${n}</span><span>Copiar</span></button>`).join('')}</div>`;
-  if (!id) { $('lado').innerHTML = `<h3>Elige una aplicación</h3><p>Toca un segmento de la rueda. Las que están en gris no están habilitadas para tu perfil.</p>${pub}`; }
+  if (!grupo) { $('lado').innerHTML = `<h3>Elige un grupo</h3><p>Toca un color de la rueda para ver sus aplicaciones. Los grupos en gris no están habilitados para ti.</p>${pub}`; }
   else {
-    const c = CLUSTERS.find(c => c.apps.some(a => a.id === id)), ap = c.apps.find(a => a.id === id), on = yo.apps.includes(id);
-    $('lado').innerHTML = `<p style="color:${c.color};font-weight:700;margin:0 0 4px">${c.nombre}</p><h3>${ap.ic} ${ap.n}</h3>
-      <div class="det">${ap.d}</div>
-      ${on ? `<a class="abrir" href="${BASE + ap.url}" target="_blank" rel="noopener">Abrir ${ap.n} →</a>` : `<div class="bloq">🔒 No tienes acceso a esta aplicación.<br>Pídelo a administración.</div>`}${pub}`;
+    const c = CLUSTERS.find(x => x.id === grupo);
+    $('lado').innerHTML = `<h3 style="color:${c.color}">${IC_CL[c.id]} ${c.nombre}</h3><p>Lo que está en gris no está habilitado para tu perfil.</p>
+      <div class="apps">${c.apps.map(a => yo.apps.includes(a.id)
+        ? `<a class="app" href="${BASE + a.url}" target="_blank" rel="noopener" style="--c:${c.color}"><span class="ic">${a.ic}</span><span><b>${a.n}</b><small>${a.d}</small></span><span class="fl">→</span></a>`
+        : `<div class="app off"><span class="ic">${a.ic}</span><span><b>${a.n}</b><small>🔒 Sin acceso · pídelo a administración</small></span></div>`).join('')}</div>${pub}`;
   }
   $('lado').querySelectorAll('[data-u]').forEach(b => b.onclick = async () => {
     try { await navigator.clipboard.writeText(BASE + b.dataset.u); } catch (e) {}
