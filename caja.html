@@ -1768,6 +1768,16 @@ function qrSvg(texto) {
   try { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0 }); }
   catch (e) { return ''; }
 }
+// QR del comprobante: el de Nubefact si ya respondió; si no, se arma con el formato de SUNAT
+// RUC|TIPO|SERIE|NÚMERO|IGV|TOTAL|FECHA|TIPO DOC CLIENTE|NÚM DOC CLIENTE|  (así nunca sale un ticket sin QR)
+function qrDe(v) {
+  if (v.qr) return v.qr;
+  if (v.doc === 'nota_venta' || v.provisional || !v.serie || !v.numero) return null;
+  const tipo = v.doc === 'factura' ? '01' : '03', nd = (v.cliente && v.cliente.num_doc) || '';
+  const td = nd.length === 11 ? '6' : nd.length === 8 ? '1' : '-', f = v.fecha instanceof Date ? v.fecha : new Date(v.fecha);
+  const fecha = f.toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  return ['20535962236', tipo, v.serie, v.numero, Number(v.igv || 0).toFixed(2), Number(v.total || 0).toFixed(2), fecha, td, nd || '-', ''].join('|');
+}
 function armarTicket(v) {
   const nombreDoc = { boleta:'BOLETA DE VENTA ELECTRÓNICA', factura:'FACTURA ELECTRÓNICA', nota_venta:'NOTA DE VENTA' }[v.doc];
   const filas = v.carrito.map(l => `<tr><td>${fmtCant(l)} x ${l.nombre}</td><td class="r">${S((l.cantidad * l.precio_unit))}</td></tr>`).join('');
@@ -1786,7 +1796,7 @@ function armarTicket(v) {
     ${v.retencion > 0 ? `<table><tr><td>Retención 3%</td><td class="r">- ${S(v.retencion)}</td></tr><tr><td><b>Neto a pagar</b></td><td class="r"><b>${S((v.total - v.retencion))}</b></td></tr></table><hr>` : ''}
     ${v.cuotas ? `<div><b>Forma de pago: CRÉDITO</b></div><table>${v.cuotas.map((c, i) => `<tr><td>Cuota ${i + 1} · vence ${c.fecha_pago.split('-').reverse().join('/')}</td><td class="r">${S(c.importe)}</td></tr>`).join('')}</table><hr>`
       : `<table>${pagos}${vuelto > 0 ? `<tr><td>Vuelto</td><td class="r">${S(vuelto)}</td></tr>` : ''}</table><hr>`}
-    ${v.qr ? `<div class="c">${qrSvg(v.qr)}<br><span class="hash">Hash: ${esc(v.hash || '')}</span></div><hr>` : ''}
+    ${qrDe(v) ? `<div class="c">${qrSvg(qrDe(v))}${v.hash ? `<br><span class="hash">Hash: ${esc(v.hash)}</span>` : ''}</div><hr>` : ''}
     <div class="c">${v.provisional ? 'Ticket provisional: venta hecha sin internet. El comprobante con su número se emite solo al volver la conexión.' : v.doc === 'nota_venta' ? 'Documento interno. No válido como comprobante de pago.' : 'Representación impresa del comprobante electrónico.'}<br>¡Gracias por tu compra!</div>`;
 }
 
