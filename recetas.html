@@ -131,6 +131,7 @@ table.t{width:100%;border-collapse:collapse}
       <div class="fila" style="margin-bottom:12px">
         <div class="chips" id="p-tipos"></div>
         <div class="campo" style="max-width:300px"><input id="p-q" placeholder="Buscar nombre o código"></div>
+        <div class="campo" style="max-width:260px"><select id="p-cat"><option value="">Todas las categorías</option></select></div>
         <label class="check" style="font-size:13px;color:var(--gris)"><input type="checkbox" id="p-inact"> Ver inactivos</label>
         <button class="btn-sec" id="p-bajar" style="margin-left:auto" title="Descarga el maestro actual en el formato de la plantilla">📤 Descargar Excel</button>
         <button class="btn-sec" id="p-subir" title="Crea o actualiza productos desde la plantilla">📥 Subir Excel</button>
@@ -474,7 +475,7 @@ async function guardarReceta() {
 const TIPOS_P = [['', 'Todos'], ['insumo', 'Insumos'], ['intermedio', 'Bases'], ['producto_terminado', 'Terminados'], ['plato', 'Platos'], ['paqueteria', 'Paquetería'], ['mercaderia', 'Mercadería'], ['servicio', 'Servicios']];
 $('p-tipos').innerHTML = TIPOS_P.map(([k, n]) => `<button data-k="${k}" class="${k ? '' : 'activa'}">${n}</button>`).join('');
 $('p-tipos').onclick = e => { const k = e.target.dataset.k; if (k === undefined) return; st.ptipo = k; [...$('p-tipos').children].forEach(b => b.classList.toggle('activa', b.dataset.k === k)); pintarProductos(); };
-$('p-q').oninput = () => pintarProductos(); $('p-inact').onchange = () => pintarProductos();
+$('p-q').oninput = () => pintarProductos(); $('p-cat').onchange = () => pintarProductos(); $('p-inact').onchange = () => pintarProductos();
 $('p-nuevo').onclick = () => formProducto(null, () => pintarProductos());
 
 // ===== Maestro de productos por Excel =====
@@ -576,7 +577,16 @@ $('p-archivo').onchange = async e => {
 function pintarProductos() {
   const q = $('p-q').value.trim().toLowerCase(), inact = $('p-inact').checked;
   const cat = id => { const c = st.categorias.find(c => c.id === id); return c ? esc(c.nombre) + (c.categoria_principal ? `<br><small style="color:var(--gris)">${esc(c.categoria_principal)}</small>` : '') : ''; };
-  const l = st.productos.filter(p => (inact || p.activo) && (!st.ptipo || p.tipo_item === st.ptipo) && (!q || p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q) || cat(p.categoria_id).toLowerCase().includes(q)));
+  // filtro por categoría: "p:Panes" = toda la categoría principal; un número = una categoría
+  const sel = $('p-cat'), cats = (st.categorias || []).slice().sort((a, b) => (a.categoria_principal || a.nombre).localeCompare(b.categoria_principal || b.nombre) || a.nombre.localeCompare(b.nombre));
+  if (sel.options.length !== cats.length + 1 + new Set(cats.map(c => c.categoria_principal || c.nombre)).size) {
+    const v = sel.value, grupos = {};
+    cats.forEach(c => (grupos[c.categoria_principal || c.nombre] = grupos[c.categoria_principal || c.nombre] || []).push(c));
+    sel.innerHTML = '<option value="">Todas las categorías</option>' + Object.entries(grupos).map(([g, cs]) => `<optgroup label="${esc(g)}"><option value="p:${esc(g)}">${esc(g)} · todas</option>${cs.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</optgroup>`).join('');
+    sel.value = v;
+  }
+  const fc = sel.value, okCat = p => { if (!fc) return true; const c = st.categorias.find(x => x.id === p.categoria_id); if (!c) return false; return fc.startsWith('p:') ? (c.categoria_principal || c.nombre) === fc.slice(2) : c.id === Number(fc); };
+  const l = st.productos.filter(p => (inact || p.activo) && (!st.ptipo || p.tipo_item === st.ptipo) && okCat(p) && (!q || p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q) || cat(p.categoria_id).toLowerCase().includes(q)));
   $('p-filas').innerHTML = l.map(p => `<tr style="${p.activo ? '' : 'color:#aaa'}"><td>${p.codigo}</td><td>${esc(p.nombre)}</td><td>${tipoTag(p.tipo_item)}</td><td>${UNI[p.unidad_medida]}</td><td>${cat(p.categoria_id)}</td>
     <td class="n">${p.favorito ? '⭐ ' : ''}${p.vendible ? (p.precio_libre ? 'Libre' : S(p.precio_venta) + (p.unidad_medida !== 'Unidad' ? '/' + UNI[p.unidad_medida] : '')) + (Array.isArray(p.precios_escala) && p.precios_escala.length ? ` <small title="${p.precios_escala.map(e => e.desde + ' und por ' + S(e.desde * e.precio)).join(' · ')}" style="color:var(--ok)">+${p.precios_escala.length} paquete(s)</small>` : '') : ''}</td><td>${DESCUENTO[p.modo_descuento]}${p.modo_descuento === 'porcion' ? ` (${p.porciones_por_unidad})` : ''}</td>
     <td>${tieneReceta(p.id) ? `<button class="btn-mini" data-rec="${p.id}">Ver receta</button>` : ''}</td><td><button class="btn-mini" data-ed="${p.id}">Editar</button></td></tr>`).join('') || '<tr><td colspan="9" class="vacio">Sin productos.</td></tr>';
@@ -647,6 +657,7 @@ function formProducto(p, alGuardar) {
       <label class="check"><input type="checkbox" id="f-igv" ${p.afecto_igv ? 'checked' : ''}> Afecto a IGV</label>
       <label class="check"><input type="checkbox" id="f-act" ${p.activo ? 'checked' : ''}> Activo</label>
       <label class="check" id="f-fav-box"><input type="checkbox" id="f-fav" ${p.favorito ? 'checked' : ''}> ⭐ Favorito en caja</label>
+      <label class="check" id="f-pm-box" title="En caja pregunta: por cantidad o por monto (S/ 2 de pan)"><input type="checkbox" id="f-pm" ${p.pan_por_monto ? 'checked' : ''}> 🥖 Pan por cantidad o monto</label>
     </div>
     <div id="f-venta" class="grid2" style="margin-top:10px">
       <div class="campo"><label>Precio de venta (con IGV)<span id="f-precio-u"></span></label><input id="f-precio" type="number" step="0.10" min="0" value="${p.precio_venta ?? ''}">
@@ -703,7 +714,7 @@ function formProducto(p, alGuardar) {
     const t = $('f-tipo').value, insumo = ['insumo', 'intermedio'].includes(t);
     if (insumo) $('f-vend').checked = false;
     $('f-vend').disabled = insumo;
-    const vend = $('f-vend').checked; $('f-venta').classList.toggle('oculto', !vend); $('f-fav-box').classList.toggle('oculto', !vend);
+    const vend = $('f-vend').checked; $('f-venta').classList.toggle('oculto', !vend); $('f-fav-box').classList.toggle('oculto', !vend); $('f-pm-box').classList.toggle('oculto', !vend);
     $('f-rpe-box').classList.toggle('oculto', insumo);
     $('f-pres-box').classList.toggle('oculto', ['plato', 'servicio'].includes(t));
     $('f-fotos-box').classList.toggle('oculto', !['insumo', 'producto_terminado'].includes(t));
@@ -826,7 +837,7 @@ function formProducto(p, alGuardar) {
     const modo = vend ? $('f-modo').value : (tipo === 'servicio' ? 'ninguno' : 'unidad');
     const reg = {
       codigo: codigoNuevo, tipo_item: tipo, nombre, unidad_medida: $('f-uni').value, categoria_id: catId,
-      vendible: vend, afecto_igv: $('f-igv').checked, activo: $('f-act').checked, favorito: vend && $('f-fav').checked,
+      vendible: vend, afecto_igv: $('f-igv').checked, activo: $('f-act').checked, favorito: vend && $('f-fav').checked, pan_por_monto: vend && $('f-pm').checked,
       precio_venta: vend && $('f-precio').value !== '' ? Number($('f-precio').value) : null, precio_libre: vend && $('f-libre').checked, area_preparacion: vend ? $('f-area').value : 'vitrina',
       modo_descuento: modo,
       producto_padre_id: modo === 'porcion' && $('f-padre').value ? Number($('f-padre').value) : null,

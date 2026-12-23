@@ -951,7 +951,7 @@ async function abrirPos() {
   vista('v-pos'); pintarRed();
   $('b-info').textContent = `${st.caja.nombre} · ${st.canal.nombre} · ${st.usuario.nombre} · ${st.turno.nombre || 'Turno'} desde ${new Date(st.turno.abierto_en).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})}`;
   try {
-    st.productos = await conCopia('productos', () => sb.from('productos').select('id,codigo,nombre,precio_venta,precio_libre,unidad_medida,tipo_item,afecto_igv,categoria_id,area_preparacion,favorito').eq('vendible', true).eq('activo', true).order('nombre'));
+    st.productos = await conCopia('productos', () => sb.from('productos').select('id,codigo,nombre,precio_venta,precio_libre,unidad_medida,tipo_item,afecto_igv,categoria_id,area_preparacion,favorito,pan_por_monto').eq('vendible', true).eq('activo', true).order('nombre'));
     st.escalas = {};
     try { (await conCopia('escalas', () => sb.from('productos').select('id,precios_escala').not('precios_escala', 'is', null))).forEach(x => { if (Array.isArray(x.precios_escala) && x.precios_escala.length) st.escalas[x.id] = x.precios_escala; }); } catch (e) {}
     // productos con precio mayorista (si no se corrió 91, no hay ninguno)
@@ -1111,7 +1111,8 @@ $('ct-ok').onclick = () => {
   $('m-cant').classList.add('oculto'); dibujarCarrito();
 };
 // PANES: se registran por cantidad o por monto ("S/ 2 de pan" → cuántos panes van)
-const esPan = p => /^pan(es)?\b/i.test(principalDe(catDe(p.categoria_id))) && Number(p.precio_venta) > 0;
+// solo los panes marcados en Recetas → "🥖 Pan por cantidad o monto"; los demás salen por unidad
+const esPan = p => p.pan_por_monto && /^pan(es)?\b/i.test(principalDe(catDe(p.categoria_id))) && Number(p.precio_venta) > 0;
 let panDe = null, modoPan = 'cant';
 function pedirPan(p) {
   panDe = p; const pu = Number(p.precio_venta);
