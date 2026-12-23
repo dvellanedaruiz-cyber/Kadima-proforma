@@ -706,6 +706,7 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
       <button class="btn-sec" id="ok-imprimir">Imprimir ticket</button>
       <button class="btn" id="ok-nueva">Nueva venta</button>
     </div>
+    <label style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:13px;color:var(--gris)"><input type="checkbox" id="ok-auto" style="width:auto"> Imprimir el ticket solo, al terminar cada venta</label>
   </div>
 </div>
 
@@ -978,7 +979,7 @@ async function actualizarNumeros() {
     const { data, error } = await sb.rpc('ultimos_numeros', { p_dispositivo: st.disp.id });
     if (error) throw error;
     Object.entries(data || {}).forEach(([s, n]) => { st.ult[s] = Math.max(st.ult[s] || 0, n); });
-    guardar('ult', st.ult);
+    guardar('ult', st.ult); st.numT = Date.now();
   } catch (e) { /* sin internet: seguimos con la numeración guardada */ }
 }
 function serieDe(doc) { return { boleta: st.disp.serie_boleta, factura: st.disp.serie_factura, nota_venta: st.disp.serie_nota_venta }[doc]; }
@@ -1291,7 +1292,11 @@ function aplicarEscalas() {
   st.carrito.forEach(l => {
     if (!(l.producto_id in tot) || l.libre || l.fijo || l.bloq || l.nota) return nuevo.push(l);
     if (primero[l.producto_id] !== l) return;   // las demás líneas del mismo producto se juntan aquí
-    paquetes(l.producto_id, tot[l.producto_id]).forEach(x => nuevo.push({ ...l, cantidad: x.cantidad, precio_unit: x.precio_unit, paq: x.paq, k: x.k, may: x.may }));
+    // una sola línea por producto (5 panes = S/ 1.70), con el detalle de paquetes debajo para quien despacha
+    const ps = paquetes(l.producto_id, tot[l.producto_id]), n = tot[l.producto_id];
+    const total = Math.round(ps.reduce((a, x) => a + x.cantidad * x.precio_unit, 0) * 100) / 100;
+    const det = ps.filter(x => x.paq || x.may).length ? ps.map(x => x.may ? `precio mayorista` : x.paq ? `${x.k > 1 ? x.k + '×' : ''}paq. de ${x.paq}` : `${x.cantidad} suelta${x.cantidad > 1 ? 's' : ''}`).join(' + ') : '';
+    nuevo.push({ ...l, cantidad: n, precio_unit: Math.round(total / n * 1e6) / 1e6, paq: null, k: null, may: ps.some(x => x.may) ? ps[0].may : null, det });
   });
   st.carrito = nuevo;
 }
@@ -1299,7 +1304,7 @@ function dibujarCarrito() {
   aplicarEscalas();
   $('carrito').innerHTML = st.carrito.length ? st.carrito.map((l, i) => `
     <div class="linea">
-      <div><div class="n">${esc(l.nombre)} ${l.fijo || l.bloq ? '' : `<button data-nota="${i}" title="Agregar nota para cocina">nota</button>`}</div>${l.nota ? `<div class="nota">→ ${esc(l.nota)}</div>` : ''}<div class="u">${GRANEL[l.unidad] ? `${S((l.base || l.precio_unit) / 10)} /100 ${GRANEL[l.unidad].sub}${l.porMonto ? ' · por monto' : ''}` : l.libre ? `<button data-precio="${i}" title="Cambiar precio">${S(l.precio_unit)} c/u ✎</button>` : `${S(l.precio_unit)} c/u${l.may ? ` <b style="color:#1e7d3a">· precio mayorista</b>` : l.paq ? ` <b style="color:#1e7d3a">· ${l.k > 1 ? l.k + ' paquetes' : 'paquete'} de ${l.paq}</b>` : (st.escalas && st.escalas[l.producto_id] && !l.libre && !l.fijo ? ' <span style="color:var(--gris)">· sueltas</span>' : '')}`}</div></div>
+      <div><div class="n">${esc(l.nombre)} ${l.fijo || l.bloq ? '' : `<button data-nota="${i}" title="Agregar nota para cocina">nota</button>`}</div>${l.nota ? `<div class="nota">→ ${esc(l.nota)}</div>` : ''}<div class="u">${GRANEL[l.unidad] ? `${S((l.base || l.precio_unit) / 10)} /100 ${GRANEL[l.unidad].sub}${l.porMonto ? ' · por monto' : ''}` : l.libre ? `<button data-precio="${i}" title="Cambiar precio">${S(l.precio_unit)} c/u ✎</button>` : `${S(l.precio_unit)} c/u`}</div></div>
       ${l.fijo || l.bloq ? '<div class="cant"><span>' + l.cantidad + '</span></div>' : GRANEL[l.unidad] ? `<div class="cant"><button data-i="${i}" data-a="x" title="Quitar">✕</button><button data-peso="${i}" style="width:auto;padding:0 8px">${fmtCant(l)} ✎</button></div>` : `<div class="cant"><button data-i="${i}" data-a="-">−</button><span>${l.cantidad}</span><button data-i="${i}" data-a="+">+</button></div>`}
       <div class="imp">${S(l.cantidad * l.precio_unit)}</div>
     </div>`).join('') : '<div class="vacio">Toca un producto para agregarlo.</div>';
@@ -1531,6 +1536,8 @@ $('cobrar').onclick = () => {
   if (st.ctx && st.ctx.web) { const n = neto(); st.pagos = [{ metodo: 'yape', monto: n, recibido: n, referencia: st.ctx.web.yape_operacion || null }]; elegirMetodo('yape'); }
   elegirForma('contado');
   $('m-pago').classList.remove('oculto');
+  // el último número se trae mientras la cajera cobra: al confirmar ya no hay que esperarlo
+  if (navigator.onLine) actualizarNumeros();
   $('p-monto').focus(); $('p-monto').select();
 };
 function falta() { return r2(neto() - st.pagos.reduce((a, p) => a + p.monto, 0)); }
@@ -1595,7 +1602,7 @@ $('p-confirmar').onclick = async () => {
   msg('p-error'); $('p-confirmar').disabled = true; $('p-confirmar').textContent = 'Guardando…';
   const serie = serieDe(st.doc);
   // una sola serie para todos los equipos: antes de cada venta se trae el último número usado (si hay internet)
-  if (navigator.onLine) await actualizarNumeros();
+  if (navigator.onLine && Date.now() - (st.numT || 0) > 120000) await actualizarNumeros();
   const numero = (st.ult[serie] || 0) + 1;
   const t = totales();
   const credito = st.doc === 'factura' && st.forma === 'credito';
@@ -1664,6 +1671,7 @@ $('p-confirmar').onclick = async () => {
   if (st.ctx && st.ctx.separar && st.ctx.resto > 0) $('ok-det').textContent += ` · En ${st.ctx.pedido.mesa} quedan ${S(st.ctx.resto)} por cobrar.`;
   $('m-ok').classList.remove('oculto');
   $('p-confirmar').textContent = 'Confirmar venta';
+  if ($('ok-auto').checked) setTimeout(() => $('ok-imprimir').onclick(), 0);
   if (envio) {
     const v = st.ultimaVenta; v.envio = envio; $('ok-det').textContent += ' · Enviando a SUNAT…';
     envio.then(r => {
@@ -1682,9 +1690,12 @@ $('ok-nueva').onclick = () => {
 $('ok-imprimir').onclick = async () => {
   const v = st.ultimaVenta, b = $('ok-imprimir');
   // si SUNAT aún no responde, se espera un poco (máx. 6 s) para que el ticket salga con su código QR
-  if (v.envio) { b.disabled = true; b.textContent = 'Preparando ticket…'; await Promise.race([v.envio, new Promise(r => setTimeout(r, 6000))]); b.disabled = false; b.textContent = 'Imprimir ticket'; }
+  if (v.envio) { b.disabled = true; b.textContent = 'Preparando ticket…'; await Promise.race([v.envio, new Promise(r => setTimeout(r, 3000))]); b.disabled = false; b.textContent = 'Imprimir ticket'; }
   armarTicket(v); window.print();
 };
+// impresión automática (se recuerda en este equipo): sale sola apenas está lista la venta
+try { $('ok-auto').checked = localStorage.getItem('kadima_auto_print') === '1'; } catch (e) {}
+$('ok-auto').onchange = () => { try { localStorage.setItem('kadima_auto_print', $('ok-auto').checked ? '1' : '0'); } catch (e) {} };
 
 // ===== SUNAT (Nubefact) =====
 async function enviarSunat(ventaId, espera) {
