@@ -2390,8 +2390,16 @@ $('b-cerrar').onclick = async () => {
   pedidos.forEach(v => v.venta_pagos.forEach(p => pedMetodo[p.metodo] = r2((pedMetodo[p.metodo] || 0) + Number(p.monto))));
   // cobros de pedidos (/encargos) cuyo dinero entró a ESTA caja: no son venta de tienda, pero sí entran al cuadre
   const cq = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'emitida');
+  // notas de venta de adelanto canjeadas (anuladas porque al final se emitió boleta/factura por el total): su dinero SÍ entró en este turno
+  const cn = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'anulada').eq('tipo_doc', 'nota_venta').eq('tipo_cobro', 'adelanto');
+  let canjeadas = [];
+  if (!cn.error && (cn.data || []).length) {
+    const fin = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo)').in('pedido_externo', [...new Set(cn.data.map(v => v.pedido_externo))]).eq('estado', 'emitida').neq('tipo_doc', 'nota_venta');
+    const conCanje = new Set((fin.error ? [] : fin.data || []).filter(v => (v.venta_pagos || []).some(p => p.metodo === 'otro')).map(v => v.pedido_externo));
+    canjeadas = cn.data.filter(v => conCanje.has(v.pedido_externo));
+  }
   const pedT = {}; let pedTn = 0;
-  (cq.error ? [] : cq.data || []).forEach(v => { pedTn++; v.venta_pagos.forEach(p => { if (p.metodo !== 'otro') pedT[p.metodo] = r2((pedT[p.metodo] || 0) + Number(p.monto)); }); });
+  [...(cq.error ? [] : cq.data || []), ...canjeadas].forEach(v => { pedTn++; v.venta_pagos.forEach(p => { if (p.metodo !== 'otro') pedT[p.metodo] = r2((pedT[p.metodo] || 0) + Number(p.monto)); }); });
   const pedTotal = r2(Object.values(pedT).reduce((a, b) => a + b, 0));
   const conPed = (m, v) => pedT[m] ? `${S(r2(v + pedT[m]))} <small style="color:var(--gris)">(tienda ${S(v)} + pedidos ${S(pedT[m])})</small>` : S(v);
   const anuladas = data.filter(v => v.estado === 'anulada');
