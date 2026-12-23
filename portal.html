@@ -152,6 +152,7 @@ const PUBLICOS = [
 ];
 
 const TODAS = CLUSTERS.flatMap(c => c.apps.map(a => a.id));
+const PRONTO = ['invent'];   // aún no opera: en gris para todos
 const $ = id => document.getElementById(id);
 const LS = 'kadima_portal';
 const guarda = (k, v) => { try { v == null ? localStorage.removeItem(LS + k) : localStorage.setItem(LS + k, v); } catch (e) {} };
@@ -162,7 +163,7 @@ async function entrar(cod, pin, auto) {
   const { data, error } = await sb.rpc('hub_entrar', { p_codigo: cod, p_pin: pin });
   if (error) throw new Error(/hub_entrar/.test(error.message) ? 'Falta correr 101_portal_kadima.sql en Supabase.' : /fetch|network/i.test(error.message) ? 'Sin conexión a internet.' : error.message);
   if (!data || !data.ok) throw new Error(data?.error || 'Código o clave incorrectos.');
-  yo = { nom: data.yo.nombre_corto, cod: data.yo.codigo, apps: (data.apps || []).filter(a => TODAS.includes(a)) };
+  yo = { nom: data.yo.nombre_corto, cod: data.yo.codigo, apps: (data.apps || []).filter(a => TODAS.includes(a) && !PRONTO.includes(a)) };
   $('u-nom').textContent = yo.nom; $('u-rol').textContent = yo.cod;
   $('login').classList.add('oculto'); $('portal').classList.remove('oculto');
   grupo = null; dibujar(); lado();
@@ -230,7 +231,7 @@ function lado() {
     $('lado').innerHTML = `<h3 style="color:${c.color}">${IC_CL[c.id]} ${c.nombre}</h3><p>Lo que está en gris no está habilitado para tu perfil.</p>
       <div class="apps">${c.apps.map(a => yo.apps.includes(a.id)
         ? `<a class="app" href="${BASE + a.url}" target="_blank" rel="noopener" style="--c:${c.color}"><span class="ic">${a.ic}</span><span><b>${a.n}</b><small>${a.d}</small></span><span class="fl">→</span></a>`
-        : `<div class="app off"><span class="ic">${a.ic}</span><span><b>${a.n}</b><small>🔒 Sin acceso · pídelo a administración</small></span></div>`).join('')}</div>${pub}`;
+        : `<div class="app off"><span class="ic">${a.ic}</span><span><b>${a.n}</b><small>${PRONTO.includes(a.id) ? '🕒 Próximamente' : '🔒 Sin acceso · pídelo a administración'}</small></span></div>`).join('')}</div>${pub}`;
   }
   $('lado').querySelectorAll('[data-u]').forEach(b => b.onclick = async () => {
     try { await navigator.clipboard.writeText(BASE + b.dataset.u); } catch (e) {}

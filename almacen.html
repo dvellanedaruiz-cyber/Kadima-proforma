@@ -172,7 +172,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Backspace') { pin = pin.slice(0, -1); dibujarPin(); }
 });
 async function validarPin() {
-  const { data, error } = await sb.from('usuarios').select('id,nombre,rol,pin').eq('activo', true);
+  const { data, error } = await sb.from('usuarios').select('*').eq('activo', true);
   if (error) { $('pin-error').textContent = errTxt(error); pin = ''; return dibujarPin(); }
   const u = data.find(x => x.pin === pin);
   if (!u) { $('pin-error').textContent = 'PIN incorrecto'; pin = ''; return dibujarPin(); }
@@ -192,9 +192,13 @@ async function abrirApp() {
   st.pres = {};
   const pr = await sb.from('producto_presentaciones').select('producto_id,nombre,factor').eq('activo', true).order('orden').order('id');
   (pr.data || []).forEach(x => (st.pres[x.producto_id] = st.pres[x.producto_id] || []).push({ nombre: x.nombre, factor: Number(x.factor) }));
-  $('b-almacen').innerHTML = st.almacenes.map(x => `<option value="${x.id}">${esc(x.nombre)} · ${esc(x.sedes ? x.sedes.nombre : '')}</option>`).join('');
+  // cada usuario ve solo sus almacenes (RH → Accesos y PIN); el admin y quien no tiene restricción ven todos
+  const perm = st.usuario.rol === 'admin' || st.usuario.almacenes_ids == null ? null : st.usuario.almacenes_ids.map(Number);
+  st.misAlm = perm ? st.almacenes.filter(x => perm.includes(x.id)) : st.almacenes;
+  if (!st.misAlm.length) { $('b-almacen').innerHTML = ''; alert('No tienes almacenes asignados. Pídelo a administración (RH → Accesos y PIN).'); return pedirPin(); }
+  $('b-almacen').innerHTML = st.misAlm.map(x => `<option value="${x.id}">${esc(x.nombre)} · ${esc(x.sedes ? x.sedes.nombre : '')}</option>`).join('');
   const previo = leer('almacen_sel');
-  st.alm = st.almacenes.find(x => x.id === previo) || st.almacenes[0];
+  st.alm = st.misAlm.find(x => x.id === Number(previo)) || st.misAlm[0];
   $('b-almacen').value = st.alm.id;
   cambiarAlmacen();
 }

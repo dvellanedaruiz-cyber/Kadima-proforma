@@ -242,9 +242,11 @@ async function iniciar() {
 async function cargarTodo() {
   const [t, u, tu] = await Promise.all([
     sb.from('trabajadores').select('*').order('nombre_corto'),
-    sb.from('usuarios').select('id,nombre,rol,pin,activo,trabajador_id').order('nombre'),
+    sb.from('usuarios').select('*').order('nombre'),
     sb.from('turnos').select('*').order('orden').order('codigo'),
   ]);
+  const al = await sb.from('almacenes').select('id,nombre').eq('activo', true).order('id');
+  st.almacenes = al.error ? [] : al.data || [];
   if (t.error) throw t.error; if (u.error) throw u.error; if (tu.error) throw tu.error;
   st.trab = t.data || []; st.usuarios = u.data || []; st.turnos = tu.data || [];
   if (!st.turnos.some(x => x.codigo === st.hor.pincel)) st.hor.pincel = st.turnos[0]?.codigo || '';
@@ -593,6 +595,11 @@ function editarAcceso(u) {
       <label style="justify-content:flex-end"><button class="btn gris" id="ac-azar" type="button">🎲 Generar otro</button></label>
       ${n ? '' : `<label class="chk d2"><input type="checkbox" id="ac-a" ${u.activo ? 'checked' : ''} ${soyYo ? 'disabled' : ''}> Activo (puede entrar)</label>`}
     </div>
+    ${st.almacenes.length ? `<div id="ac-alm" style="margin-top:12px;padding:10px 12px;border:1px solid var(--borde,#e6e1db);border-radius:10px">
+      <b style="font-size:14px">📦 Almacenes que puede ver en kadima.pe/almacen</b>
+      <label style="display:flex;gap:6px;align-items:center;margin:8px 0 4px;font-size:14px"><input type="checkbox" id="ac-alm-todos" style="width:auto" ${u.almacenes_ids == null ? 'checked' : ''}> Todos los almacenes</label>
+      <div id="ac-alm-lista" style="display:flex;flex-wrap:wrap;gap:6px 16px">${st.almacenes.map(a => `<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-alm="${a.id}" style="width:auto" ${u.almacenes_ids == null || u.almacenes_ids.map(Number).includes(a.id) ? 'checked' : ''}> ${esc(a.nombre)}</label>`).join('')}</div>
+      <p class="ayuda" style="margin:6px 0 0">El administrador siempre ve todos.</p></div>` : ''}
     <p class="ayuda" id="ac-rold" style="margin-top:8px"></p>
     ${soyYo ? '<p class="ayuda">Es tu propio usuario: no puedes cambiarte el rol ni desactivarte.</p>' : ''}
     <div class="error" id="ac-err"></div>
@@ -601,6 +608,10 @@ function editarAcceso(u) {
   rold(); $('ac-r').onchange = rold;
   $('ac-t').onchange = () => { const t = st.trab.find(x => x.id === Number($('ac-t').value)); if (t && (!$('ac-n').value || n)) $('ac-n').value = t.nombre_corto; };
   $('ac-azar').onclick = () => { $('ac-p').value = pinAlAzar(u.id); };
+  if ($('ac-alm')) {
+    const sync = () => document.querySelectorAll('[data-alm]').forEach(c => { c.disabled = $('ac-alm-todos').checked; if (c.disabled) c.checked = true; });
+    $('ac-alm-todos').onchange = sync; sync();
+  }
   $('ac-x').onclick = $('ac-no').onclick = () => { cerrarModal(); irTab(st.tab); };
   $('ac-ok').onclick = async () => {
     const pin = $('ac-p').value.trim(), nom = $('ac-n').value.trim(), activo = n ? true : $('ac-a').checked;
@@ -608,12 +619,17 @@ function editarAcceso(u) {
     if (!/^\d{4}$/.test(pin)) return $('ac-err').textContent = 'El PIN debe tener exactamente 4 dígitos.';
     if (activo && !pinLibre(pin, u.id)) return $('ac-err').textContent = 'Ese PIN ya lo usa otro usuario activo. Toca 🎲 para generar otro.';
     const datos = { nombre: nom, rol: $('ac-r').value, pin, activo, trabajador_id: Number($('ac-t').value) || null };
+    if ($('ac-alm')) {   // null = todos los almacenes
+      const marc = [...document.querySelectorAll('[data-alm]')].filter(c => c.checked).map(c => Number(c.dataset.alm));
+      if (!$('ac-alm-todos').checked && !marc.length) return $('ac-err').textContent = 'Marca al menos un almacén (o "Todos").';
+      datos.almacenes_ids = $('ac-alm-todos').checked ? null : marc;
+    }
     if (soyYo) { delete datos.rol; delete datos.activo; }
     if (!soyYo && u.rol === 'admin' && (datos.rol !== 'admin' || !activo) && st.usuarios.filter(x => x.activo && x.rol === 'admin' && x.id !== u.id).length === 0) return $('ac-err').textContent = 'Debe quedar al menos un Administrador activo.';
     $('ac-ok').disabled = true;
     const r = n ? await sb.from('usuarios').insert(datos) : await sb.from('usuarios').update(datos).eq('id', u.id);
     $('ac-ok').disabled = false;
-    if (r.error) return $('ac-err').textContent = errTxt(r.error);
+    if (r.error) return $('ac-err').textContent = /almacenes_ids/.test(r.error.message) ? 'Falta correr 105_almacenes_por_usuario.sql en Supabase.' : errTxt(r.error);
     if (activo && datos.trabajador_id) await igualarClave(datos.trabajador_id, pin);   // clave de kadima.pe/mi = PIN
     await cargarTodo(); cerrarModal(); toast(n ? `✓ Acceso creado · PIN ${pin}` : '✓ Acceso guardado'); irTab(st.tab);
   };
@@ -1034,10 +1050,11 @@ async function generarMes(mes, filas, existentes, sobre) {
 const PORTAL_GRUPOS = [
   ['Clientes', '#b3413a', [['encargos', '🎂 Encargos'], ['webped', '🛒 Pedidos web'], ['tiendaw', '🌐 Tienda web'], ['crm', '🤝 CRM'], ['opin', '⭐ Opiniones']]],
   ['Operación', '#c9822b', [['caja', '💵 Caja'], ['mesas', '🍽️ Mesas'], ['cocina', '👩‍🍳 Cocina'], ['comanda', '📝 Comanda']]],
-  ['Logística & Producción', '#5f7d3a', [['prod', '🥐 Producción'], ['recetas', '📖 Recetas'], ['almacen', '📦 Almacén'], ['invent', '🔢 Inventario'], ['cierres', '📋 Cierre stock'], ['logis', '🚚 Logística'], ['oc', '🧾 Orden compra']]],
+  ['Logística & Producción', '#5f7d3a', [['prod', '🥐 Producción'], ['recetas', '📖 Recetas'], ['almacen', '📦 Almacén'], ['invent', '🔢 Inventario (próximamente)'], ['cierres', '📋 Cierre stock'], ['logis', '🚚 Logística'], ['oc', '🧾 Orden compra']]],
   ['Finanzas', '#2f5f7a', [['panel', '📊 Panel'], ['compr', '🧾 Comprobantes'], ['costos', '💲 Costos'], ['gestion', '⚙️ Gestión'], ['hist', '📚 Histórico'], ['profor', '📄 Proforma']]],
   ['RH', '#6b4a7a', [['rh', '👥 RH'], ['horario', '🗓️ Horario'], ['mi', '🙋 Mi portal']]],
 ];
+const PORTAL_PRONTO = ['invent'];   // aún no opera: sale en gris para todos
 const PORTAL_TOTAL = PORTAL_GRUPOS.reduce((a, g) => a + g[2].length, 0);
 function bloqueAppsPortal() {
   const act = st.trab.filter(t => t.activo);
@@ -1056,13 +1073,13 @@ function appsPortal(t) {
     ${PORTAL_GRUPOS.map(([g, c, apps], gi) => `<div style="margin:0 0 12px;border-left:4px solid ${c};padding-left:10px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:${c}">${g}</b><span class="esp"></span>
         <button class="btn gris peq" type="button" data-pg="${gi}" data-pv="1">Todas</button><button class="btn gris peq" type="button" data-pg="${gi}" data-pv="0">Ninguna</button></div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px 16px">${apps.map(([k, n]) => `<label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" data-papp="${k}" data-gi="${gi}" ${a.has(k) ? 'checked' : ''} style="width:auto"> ${n}</label>`).join('')}</div></div>`).join('')}
+      <div style="display:flex;flex-wrap:wrap;gap:6px 16px">${apps.map(([k, n]) => `<label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" data-papp="${k}" data-gi="${gi}" ${PORTAL_PRONTO.includes(k) ? 'disabled' : a.has(k) ? 'checked' : ''} style="width:auto"> ${n}</label>`).join('')}</div></div>`).join('')}
     <div class="error" id="pa-err"></div>
     <div class="pie"><button class="btn gris" id="pa-todo" type="button">Todo</button><span class="esp"></span><button class="btn gris" id="pa-no">Cancelar</button><button class="btn" id="pa-ok">Guardar</button></div>`);
   const cajas = () => [...document.querySelectorAll('[data-papp]')];
   $('pa-x').onclick = $('pa-no').onclick = cerrarModal;
-  $('pa-todo').onclick = () => cajas().forEach(c => c.checked = true);
-  document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => cajas().filter(c => c.dataset.gi === b.dataset.pg).forEach(c => c.checked = b.dataset.pv === '1'));
+  $('pa-todo').onclick = () => cajas().forEach(c => c.checked = !c.disabled);
+  document.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => cajas().filter(c => c.dataset.gi === b.dataset.pg && !c.disabled).forEach(c => c.checked = b.dataset.pv === '1'));
   $('pa-ok').onclick = async () => {
     const apps = cajas().filter(c => c.checked).map(c => c.dataset.papp);
     $('pa-ok').disabled = true;
