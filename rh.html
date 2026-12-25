@@ -832,7 +832,7 @@ function abrirImprimirHor(desde, hasta) {
   const marc = ['tienda', 'cocina'];
   abrirModal(`
     <div class="cab"><h3>🖨️ Imprimir horario</h3><button class="cerrar" id="ip-x">×</button></div>
-    <p class="ayuda">Elige las fechas y las áreas. Se descarga un PDF horizontal (A4), con una hoja por mes y los colores de cada turno.</p>
+    <p class="ayuda">Elige las fechas y las áreas. Se descarga un PDF horizontal (A4) en una sola hoja, ocupándola completa, con los colores de cada turno.</p>
     <div class="form">
       <label>Desde <input id="ip-d" type="date" value="${desde}"></label>
       <label>Hasta <input id="ip-h" type="date" value="${hasta}"></label>
@@ -858,77 +858,70 @@ async function pdfHorario(desde, hasta, areas) {
   const dias = {}; (data || []).forEach(x => dias[x.trabajador_id + '|' + x.fecha] = x.turno);
   const trabs = st.trab.filter(t => t.activo && areas.includes(t.area) && (!t.fecha_ingreso || t.fecha_ingreso <= hasta));
   if (!trabs.length) throw new Error('No hay trabajadores activos en esas áreas.');
-  // meses del rango: una hoja por mes
-  const meses = [];
-  for (let f = deIso(desde); iso(f) <= hasta; f = masDias(f, 1)) {
-    const k = iso(f).slice(0, 7); let m = meses.find(x => x.k === k);
-    if (!m) meses.push(m = { k, fechas: [] }); m.fechas.push(iso(f));
-  }
+  const fechas = []; for (let f = deIso(desde); iso(f) <= hasta; f = masDias(f, 1)) fechas.push(iso(f));
   const rgb = c => { const m = String(c || '#888888').replace('#', ''); const x = m.length === 3 ? m.split('').map(y => y + y).join('') : m; return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16) || 0); };
-  const claro = c => { const [r, g, b] = rgb(c); return (r * 299 + g * 587 + b * 114) / 1000 > 150; };
-  const usados = st.turnos.filter(t => Object.values(dias).includes(t.codigo));
+  const pastel = c => rgb(c).map(v => Math.round(v + (255 - v) * .62));   // color del turno, más claro para imprimir
+  const oscuro = c => rgb(c).map(v => Math.round(v * .55));              // texto del mismo tono, legible sobre el pastel
+  const usados = st.turnos.filter(t => fechas.some(f => trabs.some(tr => dias[tr.id + '|' + f] === t.codigo)));
   const fTxt = f => { const x = deIso(f); return `${x.getDate()} ${MESES[x.getMonth()].slice(0, 3)} ${x.getFullYear()}`; };
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const W = 297, H = 210, M = 10, VINO = [139, 0, 0];
-  meses.forEach((m, pi) => {
-    if (pi) doc.addPage();
-    // título
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...VINO);
-    doc.text('Horario Kadima', M, 15);
-    doc.setFontSize(12); doc.setTextColor(60, 60, 60);
-    const mes = deIso(m.fechas[0]); doc.text(`${MESES[mes.getMonth()].replace(/^./, c => c.toUpperCase())} ${mes.getFullYear()}  ·  del ${fTxt(m.fechas[0])} al ${fTxt(m.fechas[m.fechas.length - 1])}`, M + 50, 15);
-    // leyenda
-    let lx = M + 3, ly = 21;
-    doc.setFillColor(242, 242, 242); doc.roundedRect(M, ly, W - 2 * M, 9, 2, 2, 'F');
-    doc.setFontSize(8.5);
-    usados.forEach(t => {
-      const txt = `${t.codigo} · ${t.nombre}${t.hora_inicio ? ' ' + hora(t.hora_inicio) + '-' + hora(t.hora_fin) : ''}`;
-      const w = doc.getTextWidth(txt) + 9; if (lx + w > W - M) return;
-      doc.setFillColor(...rgb(t.color)); doc.roundedRect(lx, ly + 2.5, 4, 4, .8, .8, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setTextColor(40, 40, 40); doc.text(txt, lx + 5.5, ly + 5.8);
-      lx += w + 2;
-    });
-    // tabla
-    const nc = m.fechas.length, colN = 34, x0 = M, top = 35;
-    const cw = Math.min(10, (W - 2 * M - colN) / nc);
-    const grupos = AREAS.filter(([k]) => areas.includes(k)).map(([k, n]) => [n, trabs.filter(t => t.area === k)]).filter(g => g[1].length);
-    const filas = trabs.length + grupos.length;
-    const rh = Math.min(9, (H - top - 12 - 10) / Math.max(filas, 1));
-    // cabecera de días
-    doc.setFontSize(7.5);
-    m.fechas.forEach((f, i) => {
-      const cx = x0 + colN + i * cw + cw / 2, dom = diaSem(f) === 'Dom', fe = feriado(f);
-      doc.setFont('helvetica', 'bold'); doc.setTextColor(...(dom || fe ? VINO : [110, 110, 110]));
-      doc.text(diaSem(f).slice(0, 2), cx, top + 3.5, { align: 'center' });
-      doc.setFontSize(9.5); doc.text(String(deIso(f).getDate()), cx, top + 8.5, { align: 'center' }); doc.setFontSize(7.5);
-      if (fe) { doc.setFontSize(5.5); doc.text('Feriado', cx, top + 11.3, { align: 'center' }); doc.setFontSize(7.5); }
-    });
-    let y = top + 13;
-    grupos.forEach(([n, ts]) => {
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...VINO);
-      doc.text(n.toUpperCase(), x0, y + rh * .7); doc.setDrawColor(...VINO); doc.setLineWidth(.3); doc.line(x0, y + rh - .5, W - M, y + rh - .5);
-      y += rh;
-      ts.forEach(t => {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(30, 30, 30);
-        doc.text(String(t.nombre_corto || ''), x0 + 1, y + rh / 2 + 1.2);
-        m.fechas.forEach((f, i) => {
-          const cx = x0 + colN + i * cw, c = dias[t.id + '|' + f], tu = c && turnoDe(c);
-          if (c) {
-            const col = tu ? tu.color : '#888888';
-            doc.setFillColor(...rgb(col)); doc.roundedRect(cx + .4, y + .4, cw - .8, rh - .8, .8, .8, 'F');
-            doc.setFontSize(cw < 8 ? 6.5 : 7.5); doc.setTextColor(...(claro(col) ? [30, 30, 30] : [255, 255, 255]));
-            doc.text(String(c), cx + cw / 2, y + rh / 2 + 1, { align: 'center' });
-          } else {
-            doc.setDrawColor(225, 225, 225); doc.setLineWidth(.2); doc.roundedRect(cx + .4, y + .4, cw - .8, rh - .8, .8, .8, 'S');
-          }
-        });
-        y += rh;
-      });
-    });
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(150, 150, 150);
-    doc.text(`Generado el ${new Date().toLocaleString('es-PE')}`, M, H - 6);
-    doc.text(`Hoja ${pi + 1} de ${meses.length}`, W - M, H - 6, { align: 'right' });
+  const W = 297, H = 210, M = 8, VINO = [139, 0, 0];
+  // título
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(...VINO);
+  doc.text('Horario Kadima', M, 14);
+  doc.setFontSize(12.5); doc.setTextColor(60, 60, 60);
+  doc.text(desde === hasta ? fTxt(desde) : `Del ${fTxt(desde)} al ${fTxt(hasta)}`, W - M, 14, { align: 'right' });
+  // leyenda (a todo el ancho)
+  const ly = 18, lh = 9;
+  doc.setFillColor(243, 243, 243); doc.roundedRect(M, ly, W - 2 * M, lh, 2, 2, 'F');
+  doc.setFontSize(9.5);
+  const items = usados.map(t => `${t.codigo} · ${t.nombre}${t.hora_inicio ? ' ' + hora(t.hora_inicio) + '-' + hora(t.hora_fin) : ''}`);
+  const anchoL = (W - 2 * M) / Math.max(items.length, 1);
+  usados.forEach((t, i) => {
+    const lx = M + i * anchoL + 4;
+    doc.setFillColor(...pastel(t.color)); doc.setDrawColor(...oscuro(t.color)); doc.setLineWidth(.2); doc.roundedRect(lx, ly + 2.5, 4.5, 4.5, .8, .8, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(40, 40, 40); doc.text(items[i], lx + 6.5, ly + 6);
   });
+  // tabla: ocupa todo el resto de la hoja, sea 1 día o varios meses
+  const nc = fechas.length, colN = 36, x0 = M, top = ly + lh + 3, pie = 8;
+  const cw = (W - 2 * M - colN) / nc;
+  const grupos = AREAS.filter(([k]) => areas.includes(k)).map(([k, n]) => [n, trabs.filter(t => t.area === k)]).filter(g => g[1].length);
+  const cabH = Math.min(14, Math.max(9, cw * 1.2));
+  const gh = 6.5;   // alto del título de área
+  const rh = (H - top - cabH - pie - grupos.length * gh) / trabs.length;
+  const fs = Math.max(4.5, Math.min(16, cw * 1.25, rh * 1.6));   // tamaño de letra de las casillas
+  const varios = fechas[0].slice(0, 7) !== fechas[nc - 1].slice(0, 7);
+  fechas.forEach((f, i) => {
+    const cx = x0 + colN + i * cw + cw / 2, dom = diaSem(f) === 'Dom', fe = feriado(f), d = deIso(f);
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...(dom || fe ? VINO : [100, 100, 100]));
+    doc.setFontSize(Math.max(5, Math.min(11, cw * 1.1))); doc.text(cw > 14 ? diaSem(f) : diaSem(f).slice(0, 2), cx, top + cabH * .33, { align: 'center' });
+    doc.setFontSize(Math.max(6, Math.min(15, cw * 1.5))); doc.text(String(d.getDate()) + (cw > 14 ? ' ' + MESES[d.getMonth()].slice(0, 3) : ''), cx, top + cabH * .68, { align: 'center' });
+    doc.setFontSize(Math.max(4, Math.min(7.5, cw * .8)));
+    if (fe) doc.text('Feriado', cx, top + cabH * .95, { align: 'center' });
+    else if (varios && cw <= 14 && (i === 0 || d.getDate() === 1)) { doc.setTextColor(...VINO); doc.text(MESES[d.getMonth()].slice(0, 3), cx, top + cabH * .95, { align: 'center' }); }
+  });
+  let y = top + cabH;
+  grupos.forEach(([n, ts]) => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...VINO);
+    doc.text(n.toUpperCase(), x0, y + gh * .72); doc.setDrawColor(...VINO); doc.setLineWidth(.35); doc.line(x0, y + gh - .3, W - M, y + gh - .3);
+    y += gh;
+    ts.forEach(t => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.max(7, Math.min(13, rh * 1.4))); doc.setTextColor(30, 30, 30);
+      doc.text(String(t.nombre_corto || ''), x0 + 1, y + rh / 2 + 1.3);
+      const pad = Math.min(.8, cw * .08, rh * .08);
+      fechas.forEach((f, i) => {
+        const cx = x0 + colN + i * cw, c = dias[t.id + '|' + f], tu = c && turnoDe(c), col = tu ? tu.color : '#999999';
+        if (c) {
+          doc.setFillColor(...pastel(col)); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'F');
+          doc.setFontSize(fs); doc.setTextColor(...oscuro(col));
+          doc.text(String(c), cx + cw / 2, y + rh / 2 + fs * .12, { align: 'center' });
+        } else { doc.setDrawColor(225, 225, 225); doc.setLineWidth(.2); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'S'); }
+      });
+      y += rh;
+    });
+  });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(150, 150, 150);
+  doc.text(`Generado el ${new Date().toLocaleString('es-PE')}`, M, H - 3.5);
   doc.save(`Horario_Kadima_${desde}_al_${hasta}.pdf`);
 }
 // filas de totales por día (TM, TT y total que trabaja)
