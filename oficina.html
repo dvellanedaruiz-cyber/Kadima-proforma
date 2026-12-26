@@ -236,16 +236,16 @@ function construir() {
   planta(-20.5, 13.5);
 
   // ---- letrero grande KADIMA ----
-  const letrero = new THREE.Group(); letrero.position.set(9, 0, 9); letrero.rotation.y = Math.PI / 4; scene.add(letrero);
+  const letrero = new THREE.Group(); letrero.position.set(6.5, 0, 12.8); letrero.rotation.y = Math.PI / 4; scene.add(letrero);
   caja(0.25, 1.4, 0.25, C.metal, -2.2, 0, 0, letrero); caja(0.25, 1.4, 0.25, C.metal, 2.2, 0, 0, letrero);
   caja(5.6, 1.9, 0.3, C.guinda, 0, 1.3, 0, letrero);
   const cara = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 1.6), new THREE.MeshBasicMaterial({ map: texto('KADIMA', 5.3, 1.6, '#7B1A1A', '#F5ECD7', '700 % Fraunces, Georgia, serif') }));
   cara.position.set(0, 2.25, 0.16); letrero.add(cara);
 
-  // ---- zona libre (escritorios futuros) ----
-  caja(11, 0.04, 8, C.alfombra, 14, 0.01, 6, scene, { sinSombra: true });
-  PROXIMOS.forEach((d, k) => mesaSimple(d.x, d.z, k));
-  planta(20, 1.5); planta(20, 11);
+  // ---- zona marketing y contenido ----
+  caja(12.4, 0.04, 15.4, C.alfombra, 15.2, 0.01, 3.4, scene, { sinSombra: true });
+  MARKETING.forEach((d, k) => mesaSimple(d.x, d.z, k));
+  planta(21.3, -4.2); planta(21.3, 11);
   // seto delantero
   for (let x = -12; x <= 4; x += 1.3) esfera(0.5, C.hoja2, x, 0.5, 15.5);
   caja(18, 0.4, 0.9, 0x5b4a40, -4, 0, 15.5);
@@ -258,7 +258,8 @@ function banca(x, z, rot) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
   caja(2.4, 0.1, 0.6, 0x8a5a3a, 0, 0.45, 0, g); caja(2.4, 0.5, 0.08, 0x8a5a3a, 0, 0.55, -0.28, g); caja(0.1, 0.45, 0.5, C.metal, -1, 0, 0, g); caja(0.1, 0.45, 0.5, C.metal, 1, 0, 0, g);
 }
-const PROXIMOS = [{ x: 11.5, z: 4 }, { x: 16.5, z: 4 }, { x: 11.5, z: 8.2 }, { x: 16.5, z: 8.2 }];
+// marketing y contenido: 3 filas de 2 escritorios
+const MARKETING = [{ x: 12, z: -2 }, { x: 18.2, z: -2 }, { x: 12, z: 3 }, { x: 18.2, z: 3 }, { x: 12, z: 8 }, { x: 18.2, z: 8 }];
 function mesaSimple(x, z, k) {
   caja(3, 0.1, 1.5, 0xf2f2f2, x, 0.95, z); caja(0.08, 0.95, 1.3, C.metal, x - 1.4, 0, z); caja(0.08, 0.95, 1.3, C.metal, x + 1.4, 0, z);
   caja(0.9, 0.55, 0.06, 0x2a2a2e, x, 1.05, z - 0.45); silla(x, z + 1.1, Math.PI);
@@ -327,15 +328,16 @@ function sentar(ac, si) {
   ac.pi.rotation.x = ac.pd.rotation.x = si ? -Math.PI / 2 : 0;
   ac.bi.rotation.x = ac.bd.rotation.x = si ? -0.9 : 0;
 }
-// asientos: 0–3 escritorios de la oficina, 4–7 mesas de "próximos agentes"
-function asiento(i) { const d = i < 4 ? ESCRITORIOS[i] : PROXIMOS[i - 4]; return P(d.x, d.z + (i < 4 ? 1.05 : 1.0)); }
+// asientos: 0–3 escritorios de operaciones, 4–9 escritorios de marketing y contenido
+function asiento(i) { const d = i < 4 ? ESCRITORIOS[i] : MARKETING[i - 4]; return P(d.x, d.z + (i < 4 ? 1.05 : 1.0)); }
 // camino desde el asiento hasta el pasillo principal (y de vuelta al revés)
-function salidaDe(i) { const s = asiento(i); return i < 4 ? [P(s.x, PASILLO_Z)] : [P(s.x, 11.6), P(6.2, 11.6), P(6.2, PASILLO_Z)]; }
+function salidaDe(i) { const s = asiento(i); if (i < 4) return [P(s.x, PASILLO_Z)]; const z = MARKETING[i - 4].z + 2.8; return [P(s.x, z), P(6.6, z), P(6.6, PASILLO_Z)]; }
 function asignarAsientos() {
   const usados = new Set(), lugar = {};
-  const ofi = st.agentes.filter(a => a.tipo !== 'pendiente'), pend = st.agentes.filter(a => a.tipo === 'pendiente');
-  ofi.forEach(a => { const k = [0, 1, 2, 3, 4, 5, 6, 7].find(n => !usados.has(n)); if (k != null) { usados.add(k); lugar[a.id] = k; } });
-  pend.forEach(a => { const k = [4, 5, 6, 7, 0, 1, 2, 3].find(n => !usados.has(n)); if (k != null) { usados.add(k); lugar[a.id] = k; } });
+  const esMkt = a => String(a.id).startsWith('cont_');
+  const poner = (a, orden) => { const k = orden.find(n => !usados.has(n)); if (k != null) { usados.add(k); lugar[a.id] = k; } };
+  st.agentes.filter(esMkt).forEach(a => poner(a, [4, 5, 6, 7, 8, 9, 0, 1, 2, 3]));
+  st.agentes.filter(a => !esMkt(a)).forEach(a => poner(a, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
   return lugar;
 }
 const ESCALA = 1.45;
@@ -462,7 +464,7 @@ function posicionarEtiquetas() {
   });
   ZONAS.forEach(z => { v3.copy(z.p).project(camera); z.el.style.left = ((v3.x + 1) / 2 * w) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * h) + 'px'; });
 }
-const ZONAS = [['OFICINA', P(-12.5, -1)], ['SALA DE REUNIONES', P(13.5, -6)], ['CAFETERÍA', P(-16.5, 14.2)], ['PRÓXIMOS AGENTES', P(14, 10.4)]].map(([t, p]) => {
+const ZONAS = [['OPERACIONES', P(-12.5, -1)], ['SALA DE REUNIONES', P(10.5, -15.6)], ['CAFETERÍA', P(-16.5, 14.2)], ['MARKETING Y CONTENIDO', P(15.2, 11.9)]].map(([t, p]) => {
   const el = document.createElement('div'); el.className = 'zona'; el.textContent = t; $('etiquetas').appendChild(el); return { el, p };
 });
 // encuadre: calcula el tamaño de vista para que la oficina ocupe toda la pantalla
