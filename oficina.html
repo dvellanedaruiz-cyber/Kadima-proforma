@@ -537,7 +537,7 @@ function abrirPanel(id, repId) {
   const ag = st.agentes.find(a => a.id === id); if (!ag) return;
   const lista = st.reportes[id] || [], rep = lista.find(r => r.id === repId) || lista[0];
   st.panel = id; st.panelRep = rep && rep.id;
-  const lineas = rep ? rep.resumen.split('\n').map(l => l.startsWith('   ') ? `<div class="s">${esc(l.trim())}</div>` : `<div class="l">${esc(l)}</div>`).join('') : '';
+  const lineas = rep ? rep.resumen.split('\n').map(l => /^🔗 https:\/\/\S+$/.test(l) ? `<div class="l"><a href="${esc(l.slice(3))}" target="_blank" rel="noopener" style="color:var(--guinda);font-weight:700">🔗 Abrir la entrega</a></div>` : l.startsWith('   ') ? `<div class="s">${esc(l.trim())}</div>` : `<div class="l">${esc(l)}</div>`).join('') : '';
   $('panel-caja').innerHTML = `
     <div class="cab"><span style="font-size:1.8rem">${esc(ag.emoji || '🤖')}</span><div><b>${esc(nombreDe(ag))}</b> <button id="p-ren" style="border:0;background:none;cursor:pointer;font-size:.95rem" title="Cambiar nombre">✏️</button><div style="color:var(--tinta3);font-size:.8rem">${esc(ag.nombre)} · 🕒 ${esc(ag.horario || '')}</div></div><button class="x" id="p-x" aria-label="Cerrar">×</button></div>
     <div id="p-renw" class="form oculto" style="margin-bottom:12px"><label for="p-alias">Nuevo nombre</label><div style="display:flex;gap:8px"><input id="p-alias" maxlength="30" value="${esc(nombreDe(ag))}"><button class="btn" id="p-alias-ok">Guardar</button></div></div>
@@ -545,7 +545,7 @@ function abrirPanel(id, repId) {
       <div class="nota">Para que empiece a trabajar hay que programar su revisión con los datos del sistema. Copia este pedido y pásamelo en el chat.</div>
       <button class="btn sec" id="p-copiar" style="margin-top:10px">📋 Copiar pedido</button></div>` : ''}
     ${ag.tipo === 'pendiente' ? '' : rep ? `<div class="rep"><h3>${esc(rep.titulo)}</h3><div class="f">${cuando(rep.creado_en)}${rep.correo_enviado_en ? ' · 📧 enviado a tu correo' : rep.correo_error ? ' · ⚠️ correo no enviado' : ''}</div>${lineas}</div>` : '<div class="rep vacio">Todavía no hay reportes.</div>'}
-    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${ag.tipo === 'pendiente' ? '' : `<button class="btn" id="p-trab" ${st.trabajando.has(id) ? 'disabled' : ''}>▶ Trabajar ahora</button>`}${ag.tipo !== 'sistema' ? '<button class="btn sec" id="p-retirar">Retirar agente</button>' : ''}</div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${ag.tipo === 'pendiente' || ag.tipo === 'contenido' ? '' : `<button class="btn" id="p-trab" ${st.trabajando.has(id) ? 'disabled' : ''}>▶ Trabajar ahora</button>`}${ag.tipo !== 'sistema' ? '<button class="btn sec" id="p-retirar">Retirar agente</button>' : ''}</div>
     ${lista.length > 1 ? `<div class="hist"><div style="font-weight:700;margin-bottom:6px">Reportes anteriores</div>${lista.map(r => `<button data-rep="${r.id}" class="${rep && r.id === rep.id ? 'on' : ''}">${r.alertas > 0 ? '⚠️' : '✅'} ${esc(r.titulo)}<small>${cuando(r.creado_en)}</small></button>`).join('')}</div>` : ''}`;
   $('panel').classList.remove('oculto');
   $('p-x').onclick = cerrarPanel;
