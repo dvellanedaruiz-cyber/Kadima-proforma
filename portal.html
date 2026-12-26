@@ -33,6 +33,10 @@
   main { max-width:1200px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:20px; align-items:start; }
   @media (max-width:860px) { main { grid-template-columns:1fr; } }
   #rueda { width:100%; height:auto; display:block; }
+  #centro { cursor:pointer; }
+  #centro:hover .ofi { fill:#a3101c; }
+  #centro:hover circle, #centro:focus-visible circle { fill:#fdf6f6; stroke-width:5; }
+  #centro:focus { outline:none; }
   .seg { cursor:pointer; transition:transform .15s, filter .15s; transform-origin:500px 500px; }
   .seg:hover { transform:scale(1.02); filter:brightness(1.07); }
   .seg.off { cursor:not-allowed; }
@@ -215,12 +219,18 @@ function dibujar() {
       <text x="${x}" y="${y + (c.nombre.includes('&') ? 92 : 62)}" font-size="21" fill="${on ? 'rgba(255,255,255,.9)' : '#8f877f'}" text-anchor="middle" dominant-baseline="central">${on ? `${n} de ${c.apps.length} apps` : '🔒 sin acceso'}</text>
     </g>`;
   });
-  svg += `<circle cx="${C}" cy="${C}" r="${R0 - 14}" fill="#fff" stroke="#8b0a14" stroke-width="3"/>
-    <text x="${C}" y="${C - 28}" text-anchor="middle" font-family="Georgia,serif" font-size="58" font-weight="700" fill="#8b0a14">Kadima</text>
-    <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="22" fill="#7a6b62">Hola, ${yo.nom}</text>
-    <text x="${C}" y="${C + 52}" text-anchor="middle" font-size="19" fill="#8b0a14" font-weight="600">${yo.apps.length} apps para ti</text>`;
+  // centro: al tocarlo se abre la Oficina de agentes
+  svg += `<g id="centro" class="centro" role="link" tabindex="0" aria-label="Entrar a la oficina de agentes"><title>Entrar a la Oficina Kadima</title>
+    <circle cx="${C}" cy="${C}" r="${R0 - 14}" fill="#fff" stroke="#8b0a14" stroke-width="3"/>
+    <text x="${C}" y="${C - 36}" text-anchor="middle" font-family="Georgia,serif" font-size="58" font-weight="700" fill="#8b0a14">Kadima</text>
+    <text x="${C}" y="${C + 6}" text-anchor="middle" font-size="22" fill="#7a6b62">Hola, ${yo.nom}</text>
+    <text x="${C}" y="${C + 38}" text-anchor="middle" font-size="19" fill="#8b0a14" font-weight="600">${yo.apps.length} apps para ti</text>
+    <rect class="ofi" x="${C - 108}" y="${C + 56}" width="216" height="34" rx="17" fill="#8b0a14"/>
+    <text x="${C}" y="${C + 79}" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">🏢 Entrar a la oficina</text></g>`;
   $('rueda').innerHTML = svg;
   $('rueda').querySelectorAll('.seg:not(.off)').forEach(g => g.onclick = () => { grupo = g.dataset.g; dibujar(); lado(); });
+  const ce = $('centro'), abrirOficina = () => window.open(BASE + 'oficina', '_blank', 'noopener');
+  ce.onclick = abrirOficina; ce.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirOficina(); } };
   $('leyenda').innerHTML = 'Toca un grupo para ver sus aplicaciones.';
 }
 function lado() {
