@@ -11,18 +11,22 @@
 <style>
 :root{--guinda:#7B1A1A;--guinda2:#5E1212;--crema:#F5ECD7;--fondo:#F7F5F0;--linea:#E7E2D8;--tinta:#28211C;--tinta2:#6E645B;--tinta3:#9C9188;--ok:#1e6b34;--mal:#b42323}
 *{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
 body{font-family:'Libre Franklin',system-ui,sans-serif;background:var(--fondo);color:var(--tinta);font-size:15px;line-height:1.45}
 .oculto{display:none!important}
 button,input{font-family:inherit;font-size:15px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-header{background:linear-gradient(180deg,var(--guinda),var(--guinda2));color:var(--crema)}
-header .in{max-width:1200px;margin:0 auto;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-family:'Fraunces',serif;font-weight:600;font-size:1.45rem}
-header p{font-size:.82rem;opacity:.8}
+header{position:fixed;top:10px;left:10px;right:10px;z-index:20;pointer-events:none;color:var(--crema)}
+header .in{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+header .in>*{pointer-events:auto}
+header .titulo{background:rgba(94,18,18,.92);border-radius:14px;padding:8px 14px;box-shadow:0 4px 14px rgba(0,0,0,.18);backdrop-filter:blur(4px)}
+header h1{font-family:'Fraunces',serif;font-weight:600;font-size:1.15rem;line-height:1.2}
+header p{font-size:.74rem;opacity:.8}
+@media(max-width:640px){header p{display:none}}
 header .esp{flex:1}
-.hbtn{border:1px solid rgba(245,236,215,.4);background:rgba(255,255,255,.1);color:var(--crema);border-radius:9px;padding:7px 12px;font-weight:700;cursor:pointer;font-size:.84rem}
-main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
-.escena{position:relative;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#eef1f3,#dfe4e7);box-shadow:0 6px 24px rgba(40,33,28,.16);height:min(64vh,640px);min-height:340px;touch-action:none}
+.hbtn{border:0;background:rgba(94,18,18,.92);color:var(--crema);border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:.86rem;box-shadow:0 4px 14px rgba(0,0,0,.18);min-height:40px}
+main{position:fixed;inset:0}
+.escena{position:absolute;inset:0;overflow:hidden;background:#9fc98a;touch-action:none}
 .escena canvas{display:block;width:100%;height:100%;cursor:grab}
 .escena canvas:active{cursor:grabbing}
 .etiquetas{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -37,7 +41,7 @@ main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
 .zona{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:800;letter-spacing:.12em;color:rgba(40,33,28,.45);pointer-events:none;white-space:nowrap}
 .ctrl{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
 .ctrl button{width:38px;height:38px;border-radius:10px;border:0;background:rgba(255,255,255,.9);box-shadow:0 2px 6px rgba(0,0,0,.15);font-size:16px;font-weight:800;cursor:pointer;color:var(--guinda)}
-.hora{position:absolute;left:12px;top:10px;font-weight:800;font-size:12px;background:rgba(255,255,255,.85);padding:5px 10px;border-radius:999px;color:var(--tinta2)}
+.hora{position:absolute;left:12px;bottom:12px;font-weight:800;font-size:12px;background:rgba(255,255,255,.85);padding:5px 10px;border-radius:999px;color:var(--tinta2)}
 .carga{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--tinta3);font-weight:700}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
 .card{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(40,33,28,.05),0 4px 16px rgba(40,33,28,.06)}
@@ -89,7 +93,7 @@ main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
 <body>
 
 <header><div class="in">
-  <div><h1>Oficina Kadima</h1><p>Tus agentes trabajan solos todos los días. Toca a uno para ver su reporte.</p></div>
+  <div class="titulo"><h1>Oficina Kadima</h1><p>Toca a un agente para ver su reporte</p></div>
   <span class="esp"></span>
   <button class="hbtn oculto" id="b-nuevo">＋ Nuevo agente</button>
   <button class="hbtn oculto" id="b-act">↻ Actualizar</button>
@@ -115,7 +119,6 @@ main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
     <div class="hora" id="hora"></div>
     <div class="ctrl"><button id="z-mas" aria-label="Acercar">+</button><button id="z-menos" aria-label="Alejar">−</button><button id="z-ini" aria-label="Vista inicial">⌂</button></div>
   </div>
-  <div class="cards" id="cards"></div>
 </main>
 
 <div id="panel" class="panel oculto"><div class="caja" id="panel-caja"></div></div>
@@ -148,12 +151,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 esc3.prepend(renderer.domElement);
 const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc98a);
 const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 400);
-const VISTA = { pos: new THREE.Vector3(30, 32, 31), zoom: 1.3, mira: new THREE.Vector3(-4, 0, -3) };
+const VISTA = { pos: new THREE.Vector3(34, 32, 34), zoom: 1, mira: new THREE.Vector3(0, 0, 0) };
 camera.position.copy(VISTA.pos); camera.zoom = VISTA.zoom; camera.lookAt(VISTA.mira);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.minZoom = 0.6; controls.maxZoom = 3.2; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.5;
+controls.minZoom = 0.8; controls.maxZoom = 4; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.5;
 controls.screenSpacePanning = true; controls.target.copy(VISTA.mira);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfc0, 1.25));
@@ -186,6 +190,11 @@ const planta = (x, z, s = 1) => { cil(0.35 * s, 0.28 * s, 0.6 * s, C.maceta, x, 
 
 function construir() {
   // base y piso
+  const cesped = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat(0x9fc98a)); cesped.rotation.x = -Math.PI / 2; cesped.position.y = -0.6; cesped.receiveShadow = true; scene.add(cesped);
+  caja(50, 0.02, 40, 0xd9d4ca, 0, -0.6, 0, scene, { sinSombra: true });            // vereda
+  const arbol = (x, z, s = 1) => { cil(0.25 * s, 0.32 * s, 1.6 * s, 0x7a5236, x, -0.6, z, scene, 7); esfera(1.3 * s, C.hoja, x, 1.9 * s - 0.6, z, scene, 1); esfera(0.9 * s, C.hoja2, x + 0.5 * s, 2.5 * s - 0.6, z - 0.3 * s, scene, 1); };
+  for (let x = -32; x <= 34; x += 6.5) { arbol(x, 25 + (x % 3), 1 + ((x * 7) % 3) * 0.12); arbol(x + 2.5, -25 - (x % 2), 0.9 + ((x * 5) % 3) * 0.1); }
+  for (let z = -18; z <= 22; z += 6) { arbol(-30 - (z % 2), z, 1.05); arbol(31 + (z % 2), z + 2, 0.95); }
   caja(46, 0.6, 36, C.gris, 0, -0.6, 0, scene, { sinSombra: true });
   caja(44, 0.02, 34, C.piso, 0, 0, 0, scene, { sinSombra: true });
   // paredes del fondo con franja guinda
@@ -287,6 +296,8 @@ function persona(id, color) {
   if (a.mandil) caja(0.42, 0.7, 0.04, a.mandil, 0, 0.62, 0.16, cuerpo);
   const brazo = (x) => { const b = new THREE.Group(); b.position.set(x, 1.3, 0); caja(0.15, 0.55, 0.17, a.camisa, 0, -0.55, 0, b); caja(0.13, 0.12, 0.14, a.piel, 0, -0.67, 0, b); cuerpo.add(b); return b; };
   const bi = brazo(-0.36), bd = brazo(0.36);
+  const taza = new THREE.Group(); taza.position.set(0, -0.72, 0.1); bd.add(taza); taza.visible = false;
+  cil(0.07, 0.06, 0.14, 0xffffff, 0, 0, 0, taza, 10); cil(0.065, 0.065, 0.01, 0x5a3a22, 0, 0.13, 0, taza, 10);
   const cabeza = new THREE.Group(); cabeza.position.y = 1.6; cuerpo.add(cabeza);
   const cara = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.4), mat(a.piel)); cara.castShadow = true; cabeza.add(cara);
   caja(0.46, 0.14, 0.44, a.pelo, 0, 0.16, -0.01, cabeza); caja(0.46, 0.3, 0.1, a.pelo, 0, -0.06, -0.19, cabeza);
@@ -294,18 +305,20 @@ function persona(id, color) {
   if (a.lentes) { caja(0.36, 0.03, 0.02, 0x111111, 0, 0.07, 0.215, cabeza); [-0.09, 0.09].forEach(x => caja(0.12, 0.1, 0.02, mat(0xdfefff, { transparent: true, opacity: 0.5 }), x, 0.0, 0.215, cabeza)); }
   if (a.gorro) { cil(0.2, 0.22, 0.12, 0xffffff, 0, 0.21, 0, cabeza, 14); esfera(0.25, 0xffffff, 0, 0.48, 0, cabeza, 1); }
   g.traverse(o => { if (o.isMesh) o.userData.agente = id; });
-  return { g, cuerpo, pi, pd, bi, bd, cabeza };
+  return { g, cuerpo, pi, pd, bi, bd, cabeza, taza };
 }
 
 // ---- recorridos ----
 const P = (x, z) => new THREE.Vector3(x, 0, z);
 const PASILLO_Z = -2.6;
+// a dónde van en sus pausas: café, pausa activa, banca, pileta, mirar la sala o la ventana
 const LUGARES = {
-  cafe:   { ruta: [P(-6, PASILLO_Z), P(-6, 6.5), P(-15, 6.5)], mira: P(-15, 8) },
-  banca:  { ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(0.5, 7.6)], mira: P(0.5, 0), sienta: true },
-  pileta: { ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(5.5, 7.6), P(5.5, 3.5)], mira: P(2.5, 3.5) },
-  sala:   { ruta: [P(-6, PASILLO_Z), P(6.2, PASILLO_Z), P(6.2, -5.4)], mira: P(13.5, -11.5) },
-  ventana:{ ruta: [P(-6, PASILLO_Z), P(-6, -14), P(-6, -15.6)], mira: P(-6, -20) },
+  cafe:    { peso: 3, ruta: [P(-6, PASILLO_Z), P(-6, 9.7)], spots: [P(-17.25, 9.7), P(-15.75, 9.7), P(-14.2, 9.7)], dir: Math.PI, act: 'cafe', bur: '☕ Café', dur: [9, 14] },
+  pausa:   { peso: 3, ruta: [P(-6, PASILLO_Z), P(-6, 10.7)], spots: [P(-3.2, 10.4), P(1.2, 12.6), P(4.4, 10.4)], dir: 0, act: 'pausa', bur: '🤸 Pausa activa', dur: [10, 14] },
+  banca:   { peso: 1, ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(0.2, 7.6)], spots: [P(0.2, 6.75)], dir: 0, act: 'banca', bur: '🌿 Respirando', dur: [8, 12], sienta: true },
+  pileta:  { peso: 1, ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(5.6, 7.6)], spots: [P(5.6, 3.5)], dir: -Math.PI / 2, act: 'mirar', bur: '💭', dur: [6, 9] },
+  sala:    { peso: 1, ruta: [P(-6, PASILLO_Z), P(6.2, PASILLO_Z)], spots: [P(6.2, -5.4)], dir: Math.PI * 0.8, act: 'mirar', bur: '👀', dur: [5, 8] },
+  ventana: { peso: 1, ruta: [P(-6, PASILLO_Z), P(-6, -14)], spots: [P(-6, -15.6)], dir: Math.PI, act: 'mirar', bur: '🪟', dur: [6, 9] },
 };
 const actores = {};
 function sentar(ac, si) {
@@ -335,7 +348,7 @@ function crearActores() {
     if (actores[ag.id]) return;
     const ac = persona(ag.id, ag.color); ac.i = i; ac.id = ag.id;
     ac.g.scale.setScalar(ESCALA); ac.g.position.copy(asiento(i)); ac.g.rotation.y = Math.PI; sentar(ac, true); scene.add(ac.g);
-    ac.cola = []; ac.espera = 4 + Math.random() * 8; ac.t = Math.random() * 10;
+    ac.cola = []; ac.espera = 3 + Math.random() * 6; ac.t = Math.random() * 10; ac.actT = 0;
     const tag = document.createElement('div'); tag.className = 'tag'; tag.dataset.ag = ag.id;
     tag.innerHTML = `<div class="bur oculto"></div><div class="pill"><i></i><span></span></div>`;
     tag.onclick = () => abrirPanel(ag.id);
@@ -351,21 +364,54 @@ function actualizarEtiquetas() {
     const e = estadoDe(ac.id), bur = ac.tag.querySelector('.bur');
     ac.tag.className = 'tag ' + e;
     ac.tag.querySelector('span').textContent = nombreDe(ag);
-    const b = { alerta: `❗ ${ag.alertas || ''}`.trim(), trabajando: 'Revisando…', error: '✕', descansando: 'zZ', capacitacion: '📋 En capacitación' }[e];
+    const b = e === 'listo' ? ac.burAct : { alerta: `❗ ${ag.alertas || ''}`.trim(), trabajando: 'Revisando…', error: '✕', descansando: 'zZ', capacitacion: '📋 En capacitación' }[e];
     bur.textContent = b || ''; bur.classList.toggle('oculto', !b);
     const scr = pantallas[ac.i]; if (scr) scr.material.color.setHex(e === 'trabajando' ? 0x9fd3ff : e === 'alerta' ? 0xf2b0b0 : 0x9cc0d4);
   });
 }
+function posturaNormal(ac) {
+  ac.bi.rotation.set(0, 0, 0); ac.bd.rotation.set(0, 0, 0); ac.pi.rotation.z = ac.pd.rotation.z = 0;
+  ac.cuerpo.rotation.set(0, 0, 0); ac.cabeza.rotation.set(0, 0, 0); ac.taza.visible = false;
+}
+function ponerBurbuja(ac, txt) { ac.burAct = txt || null; actualizarEtiquetas(); }
 function volverAlEscritorio(ac, rapido) {
-  const destino = asiento(ac.i), vuelta = (ac.vuelta || []).slice().reverse(), sal = salidaDe(ac.i).slice().reverse();
-  if (rapido || QUIETO) { ac.cola = []; ac.g.position.copy(destino); ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; return; }
-  sentar(ac, false); ac.cola = [...vuelta, ...sal, destino]; ac.alLlegar = 'sentarse';
+  const destino = asiento(ac.i), L = LUGARES[ac.lugar], vuelta = L ? L.ruta.slice().reverse() : [], sal = salidaDe(ac.i).slice().reverse();
+  posturaNormal(ac); ac.act = null; ac.burAct = null;
+  if (ac.spot) ac.spot.ocupado = null; ac.spot = null;
+  if (rapido || QUIETO) { ac.cola = []; ac.g.position.copy(destino); ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; ac.lugar = null; actualizarEtiquetas(); return; }
+  sentar(ac, false); ac.cola = [...vuelta, ...sal, destino]; ac.alLlegar = 'sentarse'; actualizarEtiquetas();
 }
 function salir(ac) {
-  const libre = Object.keys(LUGARES).filter(k => !Object.values(actores).some(o => o !== ac && o.lugar === k));
-  const k = libre[Math.floor(Math.random() * libre.length)], L = LUGARES[k];
-  ac.lugar = k; ac.fuera = true; sentar(ac, false);
-  ac.cola = [...salidaDe(ac.i), ...L.ruta]; ac.vuelta = L.ruta.slice(0, -1); ac.alLlegar = 'quedarse';
+  const opciones = Object.entries(LUGARES).filter(([, L]) => L.spots.some(p => !p.ocupado));
+  if (!opciones.length) { ac.espera = 5; return; }
+  let r = Math.random() * opciones.reduce((t, [, L]) => t + L.peso, 0), k = opciones[0][0];
+  for (const [n, L] of opciones) { r -= L.peso; if (r <= 0) { k = n; break; } }
+  const L = LUGARES[k], spot = L.spots.find(p => !p.ocupado);
+  spot.ocupado = ac.id; ac.spot = spot; ac.lugar = k; ac.fuera = true; posturaNormal(ac); sentar(ac, false);
+  ac.cola = [...salidaDe(ac.i), ...L.ruta, spot.clone()]; ac.alLlegar = 'quedarse';
+}
+// animaciones de cada actividad
+function animarActividad(ac, dt) {
+  ac.actT += dt; const t = ac.actT;
+  if (ac.act === 'cafe') {
+    const p = t % 3.4, toma = p < 1;                       // cada ~3 s un sorbo
+    ac.bd.rotation.x = toma ? -2.25 : -0.75; ac.bi.rotation.x = 0; ac.cabeza.rotation.x = toma ? -0.25 : 0;
+    ac.cabeza.rotation.y = toma ? 0 : Math.sin(t * 0.8) * 0.35;
+  } else if (ac.act === 'pausa') {
+    const fase = Math.floor(t / 3.2) % 3;
+    ac.bi.rotation.set(0, 0, 0); ac.bd.rotation.set(0, 0, 0); ac.pi.rotation.z = ac.pd.rotation.z = 0; ac.cuerpo.rotation.set(0, 0, 0); ac.cuerpo.position.y = 0;
+    if (fase === 0) {                                      // saltos abriendo brazos y piernas
+      const s = Math.abs(Math.sin(t * 5)); ac.bi.rotation.z = -s * 2.7; ac.bd.rotation.z = s * 2.7; ac.pi.rotation.z = -s * 0.28; ac.pd.rotation.z = s * 0.28; ac.cuerpo.position.y = s * 0.14;
+    } else if (fase === 1) {                               // estiramiento lateral con brazos arriba
+      ac.bi.rotation.x = ac.bd.rotation.x = -3.0; ac.cuerpo.rotation.z = Math.sin(t * 1.8) * 0.32;
+    } else {                                               // sentadillas
+      const s = (1 - Math.cos(t * 3.2)) / 2; ac.cuerpo.position.y = -s * 0.32; ac.bi.rotation.x = ac.bd.rotation.x = -1.5 * s; ac.pi.rotation.x = ac.pd.rotation.x = s * 0.35;
+    }
+  } else if (ac.act === 'banca') {
+    ac.cabeza.rotation.y = Math.sin(t * 0.6) * 0.5; ac.bi.rotation.x = ac.bd.rotation.x = -0.6;
+  } else {
+    ac.cabeza.rotation.y = Math.sin(t * 0.5) * 0.45; ac.bi.rotation.x = ac.bd.rotation.x = 0.15;
+  }
 }
 const tmp = new THREE.Vector3();
 function moverActores(dt) {
@@ -373,30 +419,38 @@ function moverActores(dt) {
     ac.t += dt;
     const e = estadoDe(ac.id);
     if (ac.cola.length) {
-      const obj = ac.cola[0]; tmp.subVectors(obj, ac.g.position); tmp.y = 0; const d = tmp.length(), paso = 2.2 * dt;
+      const obj = ac.cola[0]; tmp.subVectors(obj, ac.g.position); tmp.y = 0; const d = tmp.length(), paso = 2.3 * dt;
       if (d <= paso) { ac.g.position.copy(obj); ac.cola.shift(); }
       else { tmp.normalize(); ac.g.position.addScaledVector(tmp, paso); const ang = Math.atan2(tmp.x, tmp.z); ac.g.rotation.y += ((ang - ac.g.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 10); }
       const sw = Math.sin(ac.t * 9) * 0.6; ac.pi.rotation.x = sw; ac.pd.rotation.x = -sw; ac.bi.rotation.x = -sw * 0.7; ac.bd.rotation.x = sw * 0.7;
       ac.cuerpo.position.y = Math.abs(Math.sin(ac.t * 9)) * 0.05;
       if (!ac.cola.length) {
-        if (ac.alLlegar === 'sentarse') { ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; ac.lugar = null; ac.espera = 10 + Math.random() * 14; }
-        else { const L = LUGARES[ac.lugar]; tmp.subVectors(L.mira, ac.g.position); ac.g.rotation.y = Math.atan2(tmp.x, tmp.z);
-               if (L.sienta) { ac.g.rotation.y = 0; ac.g.position.z = 6.7; sentar(ac, true); } else { sentar(ac, false); }
-               ac.espera = 6 + Math.random() * 6; }
+        if (ac.alLlegar === 'sentarse') { ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; ac.lugar = null; ac.espera = 7 + Math.random() * 9; }
+        else {
+          const L = LUGARES[ac.lugar]; ac.g.rotation.y = L.dir; ac.pi.rotation.x = ac.pd.rotation.x = 0; ac.cuerpo.position.y = 0;
+          if (L.sienta) sentar(ac, true);
+          ac.act = L.act; ac.actT = 0; ac.taza.visible = L.act === 'cafe';
+          ac.espera = L.dur[0] + Math.random() * (L.dur[1] - L.dur[0]); ponerBurbuja(ac, L.bur);
+        }
       }
       return;
     }
-    if (e === 'trabajando' || e === 'alerta' || e === 'error' || e === 'descansando' || e === 'capacitacion') {
+    if (e !== 'listo' && e !== 'alerta') {   // con alertas igual sale a sus pausas (su ❗ lo acompaña)
       if (ac.fuera) volverAlEscritorio(ac, e === 'trabajando');
-      // tecleando / mirando la pantalla
+      // en su escritorio: tecleando, mirando la pantalla o dormido
       if (ac.sentado && !ac.fuera) { const k = e === 'trabajando' ? Math.sin(ac.t * 22) * 0.12 : 0; ac.bi.rotation.x = -0.9 + k; ac.bd.rotation.x = -0.9 - k; ac.cabeza.rotation.x = e === 'descansando' ? 0.35 : e === 'capacitacion' ? 0.2 : 0; }
       return;
     }
-    ac.cabeza.rotation.x = 0;
     if (QUIETO) return;
     ac.espera -= dt;
-    if (ac.espera > 0) { if (ac.sentado && !ac.fuera) { const k = Math.sin(ac.t * 2) * 0.05; ac.bi.rotation.x = -0.9 + k; ac.bd.rotation.x = -0.9 - k; } return; }
-    if (ac.fuera) volverAlEscritorio(ac); else salir(ac);
+    if (ac.fuera) { animarActividad(ac, dt); if (ac.espera <= 0) volverAlEscritorio(ac); return; }
+    if (ac.espera > 0) {                                     // en su escritorio: trabaja y de vez en cuando se estira
+      const c = ac.t % 13;
+      if (c < 1.6) { ac.bi.rotation.x = ac.bd.rotation.x = -3.0; ac.cabeza.rotation.x = -0.2; }
+      else { const k = Math.sin(ac.t * 14) * 0.08; ac.bi.rotation.x = -0.9 + k; ac.bd.rotation.x = -0.9 - k; ac.cabeza.rotation.x = 0; ac.cabeza.rotation.y = Math.sin(ac.t * 0.4) * 0.2; }
+      return;
+    }
+    salir(ac);
   });
 }
 const v3 = new THREE.Vector3();
@@ -411,9 +465,20 @@ function posicionarEtiquetas() {
 const ZONAS = [['OFICINA', P(-12.5, -1)], ['SALA DE REUNIONES', P(13.5, -6)], ['CAFETERÍA', P(-16.5, 14.2)], ['PRÓXIMOS AGENTES', P(14, 10.4)]].map(([t, p]) => {
   const el = document.createElement('div'); el.className = 'zona'; el.textContent = t; $('etiquetas').appendChild(el); return { el, p };
 });
+// encuadre: calcula el tamaño de vista para que la oficina ocupe toda la pantalla
+const ESQUINAS = [];
+for (const x of [-23, 23]) for (const y of [-0.6, 3]) for (const z of [-18, 18]) ESQUINAS.push(new THREE.Vector3(x, y, z));
+let altoVista = 15;
+function encuadrar() {
+  const cam = new THREE.OrthographicCamera(); cam.position.copy(VISTA.pos); cam.lookAt(VISTA.mira); cam.updateMatrixWorld();
+  const w = esc3.clientWidth || 1, h = esc3.clientHeight || 1, asp = w / h, inv = cam.matrixWorldInverse;
+  let mx = 0, my = 0; ESQUINAS.forEach(p => { const q = p.clone().applyMatrix4(inv); mx = Math.max(mx, Math.abs(q.x)); my = Math.max(my, Math.abs(q.y)); });
+  altoVista = Math.max(my, mx / asp) * 0.97;   // un poquito recortado para que no queden bordes
+}
 function ajustar() {
-  const w = esc3.clientWidth, h = esc3.clientHeight, base = w < 640 ? 19 : 15, asp = w / h;
-  camera.left = -base * asp; camera.right = base * asp; camera.top = base; camera.bottom = -base; camera.updateProjectionMatrix();
+  const w = esc3.clientWidth, h = esc3.clientHeight, asp = w / h;
+  encuadrar();
+  camera.left = -altoVista * asp; camera.right = altoVista * asp; camera.top = altoVista; camera.bottom = -altoVista; camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 }
 new ResizeObserver(ajustar).observe(esc3);
@@ -432,7 +497,7 @@ $('z-mas').onclick = () => zoom(1.25); $('z-menos').onclick = () => zoom(0.8);
 $('z-ini').onclick = () => { camera.position.copy(VISTA.pos); camera.zoom = VISTA.zoom; controls.target.copy(VISTA.mira); camera.updateProjectionMatrix(); controls.update(); };
 const reloj = new THREE.Clock();
 function bucle() {
-  const dt = Math.min(reloj.getDelta(), 0.05);
+  const dt = Math.min(reloj.getDelta(), 0.2);
   moverActores(dt); controls.update(); renderer.render(scene, camera); posicionarEtiquetas();
   requestAnimationFrame(bucle);
 }
@@ -441,7 +506,6 @@ let construida = false;
 async function armarEscena() {
   if (construida) return; construida = true;
   try { await document.fonts.ready; } catch (e) {}
-  if (esc3.clientWidth < 640) { VISTA.zoom = 0.95; camera.zoom = VISTA.zoom; }   // en celular se ve toda la oficina
   construir(); ajustar(); $('carga').remove(); bucle();
 }
 
@@ -451,31 +515,20 @@ async function cargar() {
     sb.from('agentes').select('*').eq('activo', true).order('orden'),
     sb.from('agentes_reportes').select('id,agente_id,creado_en,titulo,resumen,alertas,correo_enviado_en,correo_error').order('creado_en', { ascending: false }).limit(60),
   ]);
-  if (a.error || r.error) { $('cards').innerHTML = `<div class="card error">${esc(errTxt(a.error || r.error))}</div>`; return; }
+  if (a.error || r.error) { toast(errTxt(a.error || r.error)); return; }
   st.agentes = a.data || []; st.reportes = {};
   (r.data || []).forEach(x => (st.reportes[x.agente_id] = st.reportes[x.agente_id] || []).push(x));
-  await armarEscena(); crearActores(); actualizarEtiquetas(); pintarCards();
+  await armarEscena(); crearActores(); actualizarEtiquetas();
   if (st.panel) abrirPanel(st.panel, st.panelRep);
-}
-function pintarCards() {
-  $('cards').innerHTML = st.agentes.map(ag => {
-    const e = estadoDe(ag.id), u = (st.reportes[ag.id] || [])[0];
-    return `<div class="card">
-      <div class="t"><span style="font-size:1.6rem">${esc(ag.emoji || '🤖')}</span><div><b>${esc(nombreDe(ag))}</b><div class="hor" style="margin:0">${esc(ag.nombre)}</div></div><span class="est ${e}">${EST[e] || e}</span></div>
-      <div class="rol">${esc(ag.rol || '')}</div><div class="hor">🕒 ${esc(ag.horario || '')}</div>
-      <div class="ult">${ag.tipo === 'pendiente' ? '<small>En capacitación</small>Falta programar lo que va a revisar.' : u ? `<small>Último reporte · ${cuando(u.creado_en)}</small>${esc(u.titulo)}` : '<small>Todavía no hay reportes</small>Hará su primer turno en su próximo horario.'}</div>
-      <div class="bt"><button class="btn sec" data-ver="${esc(ag.id)}">${ag.tipo === 'pendiente' ? '📋 Ver detalle' : '📄 Ver reporte'}</button>${ag.tipo === 'pendiente' ? '' : `<button class="btn" data-trab="${esc(ag.id)}" ${st.trabajando.has(ag.id) ? 'disabled' : ''}>▶ Trabajar ahora</button>`}</div>
-    </div>`;
-  }).join('') || '<div class="card vacio">No hay agentes activos.</div>';
 }
 async function trabajar(id) {
   if (st.trabajando.has(id)) return;
-  st.trabajando.add(id); actualizarEtiquetas(); pintarCards();
+  st.trabajando.add(id); actualizarEtiquetas();
   const ini = Date.now();
   const { error } = await sb.rpc('agente_trabajar', { p_id: id, p_correo: false });
   await new Promise(r => setTimeout(r, Math.max(0, 3000 - (Date.now() - ini))));   // que se le vea trabajar
   st.trabajando.delete(id);
-  if (error) { toast(errTxt(error)); actualizarEtiquetas(); pintarCards(); return; }
+  if (error) { toast(errTxt(error)); actualizarEtiquetas(); return; }
   await cargar(); abrirPanel(id);
 }
 
@@ -519,7 +572,6 @@ function abrirPanel(id, repId) {
 function cerrarPanel() { st.panel = null; $('panel').classList.add('oculto'); }
 $('panel').addEventListener('mousedown', e => { if (e.target.id === 'panel') cerrarPanel(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarPanel(); });
-$('cards').addEventListener('click', e => { const v = e.target.closest('[data-ver]'), t = e.target.closest('[data-trab]'); if (v) abrirPanel(v.dataset.ver); if (t) trabajar(t.dataset.trab); });
 
 // ===================== NUEVO AGENTE =====================
 const EMOJIS = ['📒', '📦', '🧁', '🥐', '🧹', '📣', '🚚', '💡'];
