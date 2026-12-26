@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficina Kadima</title>
+<meta name="theme-color" content="#7B1A1A">
+<link rel="icon" href="pos-icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Libre+Franklin:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--guinda:#7B1A1A;--guinda2:#5E1212;--crema:#F5ECD7;--fondo:#F7F5F0;--linea:#E7E2D8;--tinta:#28211C;--tinta2:#6E645B;--tinta3:#9C9188;--ok:#1e6b34;--mal:#b42323}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+body{font-family:'Libre Franklin',system-ui,sans-serif;background:var(--fondo);color:var(--tinta);font-size:15px;line-height:1.45}
+.oculto{display:none!important}
+button,input{font-family:inherit;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{background:linear-gradient(180deg,var(--guinda),var(--guinda2));color:var(--crema)}
+header .in{max-width:1200px;margin:0 auto;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-family:'Fraunces',serif;font-weight:600;font-size:1.45rem}
+header p{font-size:.82rem;opacity:.8}
+header .esp{flex:1}
+.hbtn{border:1px solid rgba(245,236,215,.4);background:rgba(255,255,255,.1);color:var(--crema);border-radius:9px;padding:7px 12px;font-weight:700;cursor:pointer;font-size:.84rem}
+main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
+.escena{position:relative;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#eef1f3,#dfe4e7);box-shadow:0 6px 24px rgba(40,33,28,.16);height:min(64vh,640px);min-height:340px;touch-action:none}
+.escena canvas{display:block;width:100%;height:100%;cursor:grab}
+.escena canvas:active{cursor:grabbing}
+.etiquetas{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:auto;cursor:pointer;white-space:nowrap}
+.tag .pill{display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:3px 10px 3px 7px;font-weight:700;font-size:12.5px;color:#2b2b2b;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.tag .pill i{width:8px;height:8px;border-radius:50%;background:#9c9188}
+.tag.listo .pill i{background:#2e9b4c}.tag.alerta .pill i{background:#d02b2b}.tag.capacitacion .bur{background:#f3e7d0;color:#5E1212}.tag.trabajando .pill i{background:#7a3fc0}.tag.error .pill i{background:#555}
+.tag .bur{font-size:13px;font-weight:800;background:#fff;border-radius:10px;padding:2px 8px;box-shadow:0 2px 6px rgba(0,0,0,.18);animation:sube 1s ease-in-out infinite}
+.tag.alerta .bur{background:#d02b2b;color:#fff}
+.tag.trabajando .bur{background:#7a3fc0;color:#fff}
+@keyframes sube{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.zona{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:800;letter-spacing:.12em;color:rgba(40,33,28,.45);pointer-events:none;white-space:nowrap}
+.ctrl{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
+.ctrl button{width:38px;height:38px;border-radius:10px;border:0;background:rgba(255,255,255,.9);box-shadow:0 2px 6px rgba(0,0,0,.15);font-size:16px;font-weight:800;cursor:pointer;color:var(--guinda)}
+.hora{position:absolute;left:12px;top:10px;font-weight:800;font-size:12px;background:rgba(255,255,255,.85);padding:5px 10px;border-radius:999px;color:var(--tinta2)}
+.carga{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--tinta3);font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
+.card{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(40,33,28,.05),0 4px 16px rgba(40,33,28,.06)}
+.card .t{display:flex;align-items:center;gap:10px}
+.card .t b{font-family:'Fraunces',serif;font-size:1.15rem;font-weight:600}
+.card .rol{color:var(--tinta2);font-size:.85rem;margin-top:4px}
+.card .hor{color:var(--tinta3);font-size:.78rem;margin-top:2px}
+.card .ult{margin-top:10px;padding:10px 12px;background:#FDFAF3;border:1px solid var(--linea);border-radius:10px;font-size:.88rem}
+.card .ult small{display:block;color:var(--tinta3);font-size:.75rem}
+.card .bt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.est{font-size:.74rem;font-weight:700;padding:3px 9px;border-radius:10px;white-space:nowrap;margin-left:auto}
+.est.listo{background:#e7f4ea;color:var(--ok)}.est.alerta{background:#fbe9e9;color:var(--mal)}.est.trabajando{background:#efe7f7;color:#5b2d8a}.est.error{background:#eee;color:#555}.est.descansando{background:#f1ede4;color:var(--tinta2)}.est.capacitacion{background:#f3e7d0;color:#5E1212}
+.btn{border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;background:var(--guinda);color:#fff;min-height:40px}
+.btn.sec{background:#fff;color:var(--guinda);border:1px solid #e3c6c6}
+.btn:disabled{opacity:.5}
+.panel{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:30;display:flex;justify-content:flex-end}
+.panel .caja{background:var(--fondo);width:min(560px,100%);height:100%;overflow:auto;padding:18px}
+.panel .cab{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.panel .cab b{font-family:'Fraunces',serif;font-size:1.25rem;font-weight:600}
+.x{border:0;background:#EDE9E0;width:38px;height:38px;border-radius:50%;font-size:1.2rem;cursor:pointer;margin-left:auto}
+.rep{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:14px 16px}
+.rep h3{font-size:1rem;margin-bottom:2px}
+.rep .f{color:var(--tinta3);font-size:.78rem;margin-bottom:8px}
+.rep .l{padding:6px 0 2px;font-weight:600}
+.rep .s{padding:2px 0 2px 18px;color:#4a423b;font-size:.92rem}
+.hist{margin-top:14px}
+.hist button{display:flex;width:100%;text-align:left;gap:8px;align-items:center;border:1px solid var(--linea);background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer}
+.hist button.on{border-color:var(--guinda)}
+.hist small{color:var(--tinta3);margin-left:auto;white-space:nowrap}
+.login{max-width:380px;margin:40px auto;padding:0 16px}
+.login .card{padding:20px}
+.login input{width:100%;border:1px solid var(--linea);border-radius:10px;padding:11px;margin-top:10px;font-size:16px}
+.error{color:var(--mal);font-size:.86rem;min-height:18px;margin-top:8px}
+.vacio{color:var(--tinta3);text-align:center;padding:24px}
+.form label{display:block;font-size:.8rem;font-weight:700;color:var(--tinta2);margin:12px 0 5px}
+.form input,.form textarea,.form select{width:100%;border:1px solid var(--linea);border-radius:10px;padding:10px;font-size:16px;background:#fff;font-family:inherit}
+.form textarea{min-height:90px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--linea);background:#fff;border-radius:10px;padding:8px 11px;font-weight:700;cursor:pointer;min-width:44px;min-height:40px}
+.chips button.on{border-color:var(--guinda);background:#fbf1f1;color:var(--guinda)}
+.tipos{display:grid;gap:8px}
+.tipos button{text-align:left;border:1px solid var(--linea);background:#fff;border-radius:12px;padding:11px 13px;cursor:pointer}
+.tipos button.on{border-color:var(--guinda);box-shadow:0 0 0 2px #7B1A1A22}
+.tipos small{display:block;color:var(--tinta2);font-weight:500}
+.nota{background:#FDFAF3;border:1px solid var(--linea);border-radius:10px;padding:10px 12px;font-size:.86rem;color:var(--tinta2);margin-top:10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#28211C;color:#fff;padding:11px 16px;border-radius:10px;font-size:.88rem;z-index:60}
+</style>
+</head>
+<body>
+
+<header><div class="in">
+  <div><h1>Oficina Kadima</h1><p>Tus agentes trabajan solos todos los días. Toca a uno para ver su reporte.</p></div>
+  <span class="esp"></span>
+  <button class="hbtn oculto" id="b-nuevo">＋ Nuevo agente</button>
+  <button class="hbtn oculto" id="b-act">↻ Actualizar</button>
+  <button class="hbtn oculto" id="b-salir">Salir</button>
+</div></header>
+
+<section id="v-login" class="login oculto">
+  <div class="card">
+    <b style="font-family:'Fraunces',serif;font-size:1.3rem">Entrar a la oficina</b>
+    <form id="f-login">
+      <input id="l-email" type="email" value="admin@kadima.pe" required>
+      <input id="l-pass" type="password" placeholder="Contraseña" required>
+      <div class="error" id="l-err"></div>
+      <button class="btn" style="width:100%">Entrar</button>
+    </form>
+  </div>
+</section>
+
+<main id="v-app" class="oculto">
+  <div class="escena" id="escena">
+    <div class="carga" id="carga">Armando la oficina…</div>
+    <div class="etiquetas" id="etiquetas"></div>
+    <div class="hora" id="hora"></div>
+    <div class="ctrl"><button id="z-mas" aria-label="Acercar">+</button><button id="z-menos" aria-label="Alejar">−</button><button id="z-ini" aria-label="Vista inicial">⌂</button></div>
+  </div>
+  <div class="cards" id="cards"></div>
+</main>
+
+<div id="panel" class="panel oculto"><div class="caja" id="panel-caja"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.79.0/dist/umd/supabase.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// =====================================================================
+// Kadima · Oficina de agentes en 3D (kadima.pe/oficina)
+// Necesita agentes_1.sql en Supabase. Solo entra el administrador (admin@kadima.pe).
+// =====================================================================
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const sb = supabase.createClient('https://odhcnrjbmydjghafichc.supabase.co', 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK', { auth: { storageKey: 'kadima-gestion-auth' } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cuando = t => t ? new Date(t).toLocaleString('es-PE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Aún no trabaja';
+const errTxt = e => { const m = e?.message || String(e); return /fetch|network/i.test(m) ? 'Sin conexión a internet.' : /agentes/.test(m) && /exist|schema cache/i.test(m) ? 'Falta correr agentes_1.sql en Supabase.' : /row-level|administrador/i.test(m) ? 'Solo el administrador (admin@kadima.pe) puede ver la oficina.' : m; };
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); }
+const EST = { capacitacion: '📋 En capacitación', listo: 'Listo ✓', alerta: '⚠️ Necesita tu atención', trabajando: 'Trabajando…', error: '❌ Tuvo un problema', descansando: 'Aún no trabaja' };
+const st = { agentes: [], reportes: {}, trabajando: new Set() };
+const QUIETO = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// ===================== ESCENA 3D =====================
+const C = { piso: 0xe9ebee, madera: 0xc9a27a, maderaOsc: 0x8a6a52, pared: 0xf3ead8, guinda: 0x7b1a1a, guinda2: 0x5e1212, crema: 0xf5ecd7, pasto: 0x7fbf5a, pasto2: 0x6aa84a, hoja: 0x3f8f4a, hoja2: 0x57a85e, maceta: 0x7b1a1a, metal: 0x3a3a40, vidrio: 0xbfe0ee, agua: 0x8cc8e0, gris: 0xbfc4c9, alfombra: 0xd7dde3 };
+const esc3 = $('escena');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+esc3.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 400);
+const VISTA = { pos: new THREE.Vector3(30, 32, 31), zoom: 1.3, mira: new THREE.Vector3(-4, 0, -3) };
+camera.position.copy(VISTA.pos); camera.zoom = VISTA.zoom; camera.lookAt(VISTA.mira);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minZoom = 0.6; controls.maxZoom = 3.2; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.5;
+controls.screenSpacePanning = true; controls.target.copy(VISTA.mira);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfc0, 1.25));
+const sol = new THREE.DirectionalLight(0xffffff, 1.6);
+sol.position.set(18, 30, 10); sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 });
+sol.shadow.bias = -0.0006; sol.shadow.radius = 3;
+scene.add(sol);
+
+const MAT = {};
+const mat = (c, o = {}) => { const k = c + JSON.stringify(o); return MAT[k] || (MAT[k] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...o })); };
+function caja(w, h, d, c, x, y, z, padre = scene, o = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof c === 'number' ? mat(c, o) : c);
+  m.position.set(x, y + h / 2, z); m.castShadow = !o.sinSombra; m.receiveShadow = true; padre.add(m); return m;
+}
+function cil(rt, rb, h, c, x, y, z, padre = scene, seg = 16) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(c)); m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; padre.add(m); return m;
+}
+function esfera(r, c, x, y, z, padre = scene, det = 1) {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, det), mat(c, { flatShading: true })); m.position.set(x, y, z); m.castShadow = true; padre.add(m); return m;
+}
+function texto(txt, w, h, fondo, color, fuente) {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * h / w);
+  const g = cv.getContext('2d'); g.fillStyle = fondo; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = color; g.font = fuente.replace('%', Math.round(cv.height * 0.55) + 'px'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(txt, cv.width / 2, cv.height / 2 + cv.height * 0.03);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const planta = (x, z, s = 1) => { cil(0.35 * s, 0.28 * s, 0.6 * s, C.maceta, x, 0, z); esfera(0.55 * s, C.hoja, x, 0.95 * s, z); esfera(0.4 * s, C.hoja2, x + 0.25 * s, 1.25 * s, z - 0.1 * s); };
+
+function construir() {
+  // base y piso
+  caja(46, 0.6, 36, C.gris, 0, -0.6, 0, scene, { sinSombra: true });
+  caja(44, 0.02, 34, C.piso, 0, 0, 0, scene, { sinSombra: true });
+  // paredes del fondo con franja guinda
+  caja(44, 3, 0.4, C.pared, 0, 0, -17); caja(44, 0.3, 0.42, C.guinda, 0, 2.2, -17);
+  caja(0.4, 3, 34, C.pared, -22, 0, 0); caja(0.42, 0.3, 34, C.guinda, -22, 2.2, 0);
+  // ventanales en la pared del fondo
+  [-14, -6, 2].forEach(x => caja(5, 1.4, 0.1, mat(C.vidrio, { transparent: true, opacity: 0.7, roughness: 0.1 }), x, 0.9, -16.75, scene, { sinSombra: true }));
+
+  // ---- zona escritorios (madera) ----
+  caja(17, 0.04, 14, C.madera, -12.5, 0.01, -8.5, scene, { sinSombra: true });
+  ESCRITORIOS.forEach((d, i) => escritorio(d.x, d.z, i));
+  planta(-20.5, -15.5, 1.1); planta(-4.8, -15.5, 0.9);
+
+  // ---- sala de reuniones (vidrio) ----
+  caja(13, 0.04, 10, 0xb08a66, 13.5, 0.01, -11.5, scene, { sinSombra: true });
+  const vid = mat(C.vidrio, { transparent: true, opacity: 0.28, roughness: 0.05 });
+  caja(13, 2.4, 0.08, vid, 13.5, 0, -6.5, scene, { sinSombra: true }); caja(0.08, 2.4, 10, vid, 7, 0, -11.5, scene, { sinSombra: true });
+  caja(13, 0.08, 0.12, C.metal, 13.5, 2.4, -6.5); caja(0.12, 0.08, 10, C.metal, 7, 2.4, -11.5);
+  caja(7, 0.12, 2.6, 0xfafafa, 13.5, 0.85, -11.5); cil(0.15, 0.25, 0.85, C.metal, 11.5, 0, -11.5); cil(0.15, 0.25, 0.85, C.metal, 15.5, 0, -11.5);
+  for (let k = 0; k < 4; k++) { silla(10.9 + k * 1.75, -13.4, 0); silla(10.9 + k * 1.75, -9.6, Math.PI); }
+  const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.6), new THREE.MeshBasicMaterial({ map: texto('KADIMA', 5, 1.6, '#1f1b1a', '#F5ECD7', '700 % Fraunces, Georgia, serif') }));
+  pantalla.position.set(13.5, 1.6, -16.75); scene.add(pantalla);
+  planta(19.5, -15.5);
+
+  // ---- jardín con árbol y pileta ----
+  caja(9, 0.35, 8, C.pasto, 0.5, 0, 2); caja(9.4, 0.3, 8.4, 0xd8d0c2, 0.5, 0, 2, scene, { sinSombra: true });
+  cil(0.35, 0.45, 2.2, 0x7a5236, -1.5, 0.35, 0.8, scene, 8); esfera(1.7, C.hoja, -1.5, 3.6, 0.8, scene, 1); esfera(1.2, C.hoja2, -0.6, 4.4, 0.3, scene, 1); esfera(1.1, C.hoja, -2.3, 4.2, 1.4, scene, 1);
+  cil(1.2, 1.3, 0.45, 0xe8e2d8, 2.5, 0.35, 3.5, scene, 20); cil(1, 1, 0.08, C.agua, 2.5, 0.78, 3.5, scene, 20); cil(0.15, 0.2, 0.9, 0xe8e2d8, 2.5, 0.8, 3.5, scene, 10); cil(0.45, 0.2, 0.15, 0xe8e2d8, 2.5, 1.7, 3.5, scene, 12);
+  [[-3, 5], [4.2, 0], [3.8, 5.3], [-2.6, -1.2]].forEach(([x, z]) => esfera(0.45, C.hoja2, x, 0.6, z));
+  banca(0.5, 6.7, 0);
+
+  // ---- cafetería ----
+  caja(9, 0.04, 7, 0xd9c3a5, -16.5, 0.01, 10.5, scene, { sinSombra: true });
+  caja(6, 1.05, 1, C.guinda, -16.5, 0, 8); caja(6.2, 0.1, 1.2, 0xf3efe8, -16.5, 1.05, 8);
+  caja(0.8, 0.7, 0.6, 0x2f2a28, -18.4, 1.15, 8); caja(0.5, 0.2, 0.3, 0xc0c0c0, -17.6, 1.15, 8);
+  [-18, -16.5, -15].forEach(x => { cil(0.25, 0.25, 0.08, 0x2f2a28, x, 0.75, 9.1, scene, 12); cil(0.05, 0.05, 0.75, C.metal, x, 0, 9.1, scene, 6); });
+  cil(0.7, 0.7, 0.06, 0xfafafa, -16, 0.75, 12, scene, 18); cil(0.07, 0.07, 0.75, C.metal, -16, 0, 12, scene, 6);
+  silla(-16, 13, Math.PI); silla(-17, 12, Math.PI / 2);
+  planta(-20.5, 13.5);
+
+  // ---- letrero grande KADIMA ----
+  const letrero = new THREE.Group(); letrero.position.set(9, 0, 9); letrero.rotation.y = Math.PI / 4; scene.add(letrero);
+  caja(0.25, 1.4, 0.25, C.metal, -2.2, 0, 0, letrero); caja(0.25, 1.4, 0.25, C.metal, 2.2, 0, 0, letrero);
+  caja(5.6, 1.9, 0.3, C.guinda, 0, 1.3, 0, letrero);
+  const cara = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 1.6), new THREE.MeshBasicMaterial({ map: texto('KADIMA', 5.3, 1.6, '#7B1A1A', '#F5ECD7', '700 % Fraunces, Georgia, serif') }));
+  cara.position.set(0, 2.25, 0.16); letrero.add(cara);
+
+  // ---- zona libre (escritorios futuros) ----
+  caja(11, 0.04, 8, C.alfombra, 14, 0.01, 6, scene, { sinSombra: true });
+  PROXIMOS.forEach((d, k) => mesaSimple(d.x, d.z, k));
+  planta(20, 1.5); planta(20, 11);
+  // seto delantero
+  for (let x = -12; x <= 4; x += 1.3) esfera(0.5, C.hoja2, x, 0.5, 15.5);
+  caja(18, 0.4, 0.9, 0x5b4a40, -4, 0, 15.5);
+}
+function silla(x, z, rot, padre = scene) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; padre.add(g);
+  caja(0.6, 0.08, 0.6, 0x2f2a28, 0, 0.5, 0, g); caja(0.6, 0.6, 0.08, 0x2f2a28, 0, 0.55, -0.28, g); cil(0.05, 0.05, 0.5, C.metal, 0, 0, 0, g, 6); return g;
+}
+function banca(x, z, rot) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  caja(2.4, 0.1, 0.6, 0x8a5a3a, 0, 0.45, 0, g); caja(2.4, 0.5, 0.08, 0x8a5a3a, 0, 0.55, -0.28, g); caja(0.1, 0.45, 0.5, C.metal, -1, 0, 0, g); caja(0.1, 0.45, 0.5, C.metal, 1, 0, 0, g);
+}
+const PROXIMOS = [{ x: 11.5, z: 4 }, { x: 16.5, z: 4 }, { x: 11.5, z: 8.2 }, { x: 16.5, z: 8.2 }];
+function mesaSimple(x, z, k) {
+  caja(3, 0.1, 1.5, 0xf2f2f2, x, 0.95, z); caja(0.08, 0.95, 1.3, C.metal, x - 1.4, 0, z); caja(0.08, 0.95, 1.3, C.metal, x + 1.4, 0, z);
+  caja(0.9, 0.55, 0.06, 0x2a2a2e, x, 1.05, z - 0.45); silla(x, z + 1.1, Math.PI);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.45), new THREE.MeshBasicMaterial({ color: 0x3b3f46 }));
+  scr.position.set(x, 1.325, z - 0.415); scene.add(scr); pantallas[4 + k] = scr;
+}
+// escritorios: el agente se sienta del lado de la cámara, mirando su monitor
+const ESCRITORIOS = [{ x: -16, z: -4 }, { x: -9, z: -4 }, { x: -16, z: -11 }, { x: -9, z: -11 }];
+const pantallas = [];
+function escritorio(x, z, i) {
+  caja(3.4, 0.12, 1.6, 0xf4f1ec, x, 0.95, z); caja(0.1, 0.95, 1.4, C.maderaOsc, x - 1.6, 0, z); caja(0.1, 0.95, 1.4, C.maderaOsc, x + 1.6, 0, z);
+  caja(3.2, 0.6, 0.06, C.maderaOsc, x, 0.35, z - 0.7);
+  // monitor (mira al agente)
+  caja(1.2, 0.75, 0.08, 0x222226, x + 0.2, 1.25, z - 0.35); caja(0.12, 0.2, 0.12, 0x222226, x + 0.2, 1.07, z - 0.4);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.63), new THREE.MeshBasicMaterial({ color: 0x3b3f46 }));
+  scr.position.set(x + 0.2, 1.625, z - 0.305); scene.add(scr); pantallas[i] = scr;
+  caja(0.6, 0.04, 0.25, 0xdddddd, x + 0.2, 1.07, z + 0.15);
+  cil(0.09, 0.08, 0.18, 0xffffff, x - 1.25, 1.07, z - 0.2, scene, 10);
+  silla(x, z + 1.15, Math.PI);
+}
+
+// ---- personas (agentes) ----
+const APARIENCIA = {
+  pedidos: { camisa: 0xf3e7d0, mandil: 0x7b1a1a, pelo: 0x3b2416, piel: 0xe2a77c, gorro: true },
+  caja:    { camisa: 0x7b1a1a, mandil: null, pelo: 0x1d1410, piel: 0xc58b62, lentes: true },
+};
+const PELOS = [0x2a1a12, 0x1d1410, 0x5a3a22, 0x6b4a2a, 0x111111], PIELES = [0xe2a77c, 0xc58b62, 0xd9a47c, 0xb97d55];
+const hash = t => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function persona(id, color) {
+  const h = hash(id), a = APARIENCIA[id] || { camisa: color ? parseInt(color.slice(1), 16) : 0x2f5d8a, pelo: PELOS[h % PELOS.length], piel: PIELES[(h >> 3) % PIELES.length], lentes: h % 3 === 0 };
+  const g = new THREE.Group(); const cuerpo = new THREE.Group(); g.add(cuerpo);
+  const pierna = (x) => { const p = new THREE.Group(); p.position.set(x, 0.75, 0); caja(0.2, 0.75, 0.22, 0x34313a, 0, -0.75, 0, p); caja(0.22, 0.1, 0.3, 0x1f1b18, 0, -0.75, 0.04, p); cuerpo.add(p); return p; };
+  const pi = pierna(-0.13), pd = pierna(0.13);
+  caja(0.56, 0.62, 0.3, a.camisa, 0, 0.75, 0, cuerpo);
+  if (a.mandil) caja(0.42, 0.7, 0.04, a.mandil, 0, 0.62, 0.16, cuerpo);
+  const brazo = (x) => { const b = new THREE.Group(); b.position.set(x, 1.3, 0); caja(0.15, 0.55, 0.17, a.camisa, 0, -0.55, 0, b); caja(0.13, 0.12, 0.14, a.piel, 0, -0.67, 0, b); cuerpo.add(b); return b; };
+  const bi = brazo(-0.36), bd = brazo(0.36);
+  const cabeza = new THREE.Group(); cabeza.position.y = 1.6; cuerpo.add(cabeza);
+  const cara = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.4), mat(a.piel)); cara.castShadow = true; cabeza.add(cara);
+  caja(0.46, 0.14, 0.44, a.pelo, 0, 0.16, -0.01, cabeza); caja(0.46, 0.3, 0.1, a.pelo, 0, -0.06, -0.19, cabeza);
+  [-0.09, 0.09].forEach(x => caja(0.05, 0.06, 0.02, 0x1d1410, x, 0.02, 0.2, cabeza));
+  if (a.lentes) { caja(0.36, 0.03, 0.02, 0x111111, 0, 0.07, 0.215, cabeza); [-0.09, 0.09].forEach(x => caja(0.12, 0.1, 0.02, mat(0xdfefff, { transparent: true, opacity: 0.5 }), x, 0.0, 0.215, cabeza)); }
+  if (a.gorro) { cil(0.2, 0.22, 0.12, 0xffffff, 0, 0.21, 0, cabeza, 14); esfera(0.25, 0xffffff, 0, 0.48, 0, cabeza, 1); }
+  g.traverse(o => { if (o.isMesh) o.userData.agente = id; });
+  return { g, cuerpo, pi, pd, bi, bd, cabeza };
+}
+
+// ---- recorridos ----
+const P = (x, z) => new THREE.Vector3(x, 0, z);
+const PASILLO_Z = -2.6;
+const LUGARES = {
+  cafe:   { ruta: [P(-6, PASILLO_Z), P(-6, 6.5), P(-15, 6.5)], mira: P(-15, 8) },
+  banca:  { ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(0.5, 7.6)], mira: P(0.5, 0), sienta: true },
+  pileta: { ruta: [P(-6, PASILLO_Z), P(-6, 7.6), P(5.5, 7.6), P(5.5, 3.5)], mira: P(2.5, 3.5) },
+  sala:   { ruta: [P(-6, PASILLO_Z), P(6.2, PASILLO_Z), P(6.2, -5.4)], mira: P(13.5, -11.5) },
+  ventana:{ ruta: [P(-6, PASILLO_Z), P(-6, -14), P(-6, -15.6)], mira: P(-6, -20) },
+};
+const actores = {};
+function sentar(ac, si) {
+  ac.sentado = si;
+  ac.cuerpo.position.y = si ? -0.28 : 0;
+  ac.pi.rotation.x = ac.pd.rotation.x = si ? -Math.PI / 2 : 0;
+  ac.bi.rotation.x = ac.bd.rotation.x = si ? -0.9 : 0;
+}
+// asientos: 0–3 escritorios de la oficina, 4–7 mesas de "próximos agentes"
+function asiento(i) { const d = i < 4 ? ESCRITORIOS[i] : PROXIMOS[i - 4]; return P(d.x, d.z + (i < 4 ? 1.05 : 1.0)); }
+// camino desde el asiento hasta el pasillo principal (y de vuelta al revés)
+function salidaDe(i) { const s = asiento(i); return i < 4 ? [P(s.x, PASILLO_Z)] : [P(s.x, 11.6), P(6.2, 11.6), P(6.2, PASILLO_Z)]; }
+function asignarAsientos() {
+  const usados = new Set(), lugar = {};
+  const ofi = st.agentes.filter(a => a.tipo !== 'pendiente'), pend = st.agentes.filter(a => a.tipo === 'pendiente');
+  ofi.forEach(a => { const k = [0, 1, 2, 3, 4, 5, 6, 7].find(n => !usados.has(n)); if (k != null) { usados.add(k); lugar[a.id] = k; } });
+  pend.forEach(a => { const k = [4, 5, 6, 7, 0, 1, 2, 3].find(n => !usados.has(n)); if (k != null) { usados.add(k); lugar[a.id] = k; } });
+  return lugar;
+}
+const ESCALA = 1.45;
+function crearActores() {
+  const lugar = asignarAsientos();
+  Object.keys(actores).forEach(id => { if (lugar[id] == null) { scene.remove(actores[id].g); actores[id].tag.remove(); if (pantallas[actores[id].i]) pantallas[actores[id].i].material.color.setHex(0x3b3f46); delete actores[id]; } });
+  st.agentes.forEach(ag => {
+    const i = lugar[ag.id]; if (i == null) return;
+    if (actores[ag.id] && actores[ag.id].i !== i) { scene.remove(actores[ag.id].g); actores[ag.id].tag.remove(); delete actores[ag.id]; }
+    if (actores[ag.id]) return;
+    const ac = persona(ag.id, ag.color); ac.i = i; ac.id = ag.id;
+    ac.g.scale.setScalar(ESCALA); ac.g.position.copy(asiento(i)); ac.g.rotation.y = Math.PI; sentar(ac, true); scene.add(ac.g);
+    ac.cola = []; ac.espera = 4 + Math.random() * 8; ac.t = Math.random() * 10;
+    const tag = document.createElement('div'); tag.className = 'tag'; tag.dataset.ag = ag.id;
+    tag.innerHTML = `<div class="bur oculto"></div><div class="pill"><i></i><span></span></div>`;
+    tag.onclick = () => abrirPanel(ag.id);
+    $('etiquetas').appendChild(tag); ac.tag = tag;
+    actores[ag.id] = ac;
+  });
+}
+function estadoDe(id) { const ag = st.agentes.find(a => a.id === id); return st.trabajando.has(id) ? 'trabajando' : !ag ? 'descansando' : ag.tipo === 'pendiente' ? 'capacitacion' : ag.estado; }
+const nombreDe = ag => ag.alias || ag.nombre;
+function actualizarEtiquetas() {
+  Object.values(actores).forEach(ac => {
+    const ag = st.agentes.find(a => a.id === ac.id); if (!ag) return;
+    const e = estadoDe(ac.id), bur = ac.tag.querySelector('.bur');
+    ac.tag.className = 'tag ' + e;
+    ac.tag.querySelector('span').textContent = nombreDe(ag);
+    const b = { alerta: `❗ ${ag.alertas || ''}`.trim(), trabajando: 'Revisando…', error: '✕', descansando: 'zZ', capacitacion: '📋 En capacitación' }[e];
+    bur.textContent = b || ''; bur.classList.toggle('oculto', !b);
+    const scr = pantallas[ac.i]; if (scr) scr.material.color.setHex(e === 'trabajando' ? 0x9fd3ff : e === 'alerta' ? 0xf2b0b0 : 0x9cc0d4);
+  });
+}
+function volverAlEscritorio(ac, rapido) {
+  const destino = asiento(ac.i), vuelta = (ac.vuelta || []).slice().reverse(), sal = salidaDe(ac.i).slice().reverse();
+  if (rapido || QUIETO) { ac.cola = []; ac.g.position.copy(destino); ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; return; }
+  sentar(ac, false); ac.cola = [...vuelta, ...sal, destino]; ac.alLlegar = 'sentarse';
+}
+function salir(ac) {
+  const libre = Object.keys(LUGARES).filter(k => !Object.values(actores).some(o => o !== ac && o.lugar === k));
+  const k = libre[Math.floor(Math.random() * libre.length)], L = LUGARES[k];
+  ac.lugar = k; ac.fuera = true; sentar(ac, false);
+  ac.cola = [...salidaDe(ac.i), ...L.ruta]; ac.vuelta = L.ruta.slice(0, -1); ac.alLlegar = 'quedarse';
+}
+const tmp = new THREE.Vector3();
+function moverActores(dt) {
+  Object.values(actores).forEach(ac => {
+    ac.t += dt;
+    const e = estadoDe(ac.id);
+    if (ac.cola.length) {
+      const obj = ac.cola[0]; tmp.subVectors(obj, ac.g.position); tmp.y = 0; const d = tmp.length(), paso = 2.2 * dt;
+      if (d <= paso) { ac.g.position.copy(obj); ac.cola.shift(); }
+      else { tmp.normalize(); ac.g.position.addScaledVector(tmp, paso); const ang = Math.atan2(tmp.x, tmp.z); ac.g.rotation.y += ((ang - ac.g.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 10); }
+      const sw = Math.sin(ac.t * 9) * 0.6; ac.pi.rotation.x = sw; ac.pd.rotation.x = -sw; ac.bi.rotation.x = -sw * 0.7; ac.bd.rotation.x = sw * 0.7;
+      ac.cuerpo.position.y = Math.abs(Math.sin(ac.t * 9)) * 0.05;
+      if (!ac.cola.length) {
+        if (ac.alLlegar === 'sentarse') { ac.g.rotation.y = Math.PI; sentar(ac, true); ac.fuera = false; ac.lugar = null; ac.espera = 10 + Math.random() * 14; }
+        else { const L = LUGARES[ac.lugar]; tmp.subVectors(L.mira, ac.g.position); ac.g.rotation.y = Math.atan2(tmp.x, tmp.z);
+               if (L.sienta) { ac.g.rotation.y = 0; ac.g.position.z = 6.7; sentar(ac, true); } else { sentar(ac, false); }
+               ac.espera = 6 + Math.random() * 6; }
+      }
+      return;
+    }
+    if (e === 'trabajando' || e === 'alerta' || e === 'error' || e === 'descansando' || e === 'capacitacion') {
+      if (ac.fuera) volverAlEscritorio(ac, e === 'trabajando');
+      // tecleando / mirando la pantalla
+      if (ac.sentado && !ac.fuera) { const k = e === 'trabajando' ? Math.sin(ac.t * 22) * 0.12 : 0; ac.bi.rotation.x = -0.9 + k; ac.bd.rotation.x = -0.9 - k; ac.cabeza.rotation.x = e === 'descansando' ? 0.35 : e === 'capacitacion' ? 0.2 : 0; }
+      return;
+    }
+    ac.cabeza.rotation.x = 0;
+    if (QUIETO) return;
+    ac.espera -= dt;
+    if (ac.espera > 0) { if (ac.sentado && !ac.fuera) { const k = Math.sin(ac.t * 2) * 0.05; ac.bi.rotation.x = -0.9 + k; ac.bd.rotation.x = -0.9 - k; } return; }
+    if (ac.fuera) volverAlEscritorio(ac); else salir(ac);
+  });
+}
+const v3 = new THREE.Vector3();
+function posicionarEtiquetas() {
+  const w = esc3.clientWidth, h = esc3.clientHeight;
+  Object.values(actores).forEach(ac => {
+    ac.g.getWorldPosition(v3); v3.y += (ac.sentado ? 2.0 : 2.3) * ESCALA; v3.project(camera);
+    ac.tag.style.left = ((v3.x + 1) / 2 * w) + 'px'; ac.tag.style.top = ((1 - v3.y) / 2 * h) + 'px';
+  });
+  ZONAS.forEach(z => { v3.copy(z.p).project(camera); z.el.style.left = ((v3.x + 1) / 2 * w) + 'px'; z.el.style.top = ((1 - v3.y) / 2 * h) + 'px'; });
+}
+const ZONAS = [['OFICINA', P(-12.5, -1)], ['SALA DE REUNIONES', P(13.5, -6)], ['CAFETERÍA', P(-16.5, 14.2)], ['PRÓXIMOS AGENTES', P(14, 10.4)]].map(([t, p]) => {
+  const el = document.createElement('div'); el.className = 'zona'; el.textContent = t; $('etiquetas').appendChild(el); return { el, p };
+});
+function ajustar() {
+  const w = esc3.clientWidth, h = esc3.clientHeight, base = w < 640 ? 19 : 15, asp = w / h;
+  camera.left = -base * asp; camera.right = base * asp; camera.top = base; camera.bottom = -base; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+new ResizeObserver(ajustar).observe(esc3);
+// tocar a un agente
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let abajo = null;
+renderer.domElement.addEventListener('pointerdown', e => abajo = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(Object.values(actores).map(a => a.g), true)[0];
+  if (hit && hit.object.userData.agente) abrirPanel(hit.object.userData.agente);
+});
+const zoom = f => { camera.zoom = THREE.MathUtils.clamp(camera.zoom * f, controls.minZoom, controls.maxZoom); camera.updateProjectionMatrix(); };
+$('z-mas').onclick = () => zoom(1.25); $('z-menos').onclick = () => zoom(0.8);
+$('z-ini').onclick = () => { camera.position.copy(VISTA.pos); camera.zoom = VISTA.zoom; controls.target.copy(VISTA.mira); camera.updateProjectionMatrix(); controls.update(); };
+const reloj = new THREE.Clock();
+function bucle() {
+  const dt = Math.min(reloj.getDelta(), 0.05);
+  moverActores(dt); controls.update(); renderer.render(scene, camera); posicionarEtiquetas();
+  requestAnimationFrame(bucle);
+}
+setInterval(() => { $('hora').textContent = '🕒 ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }); }, 1000);
+let construida = false;
+async function armarEscena() {
+  if (construida) return; construida = true;
+  try { await document.fonts.ready; } catch (e) {}
+  if (esc3.clientWidth < 640) { VISTA.zoom = 0.95; camera.zoom = VISTA.zoom; }   // en celular se ve toda la oficina
+  construir(); ajustar(); $('carga').remove(); bucle();
+}
+
+// ===================== DATOS =====================
+async function cargar() {
+  const [a, r] = await Promise.all([
+    sb.from('agentes').select('*').eq('activo', true).order('orden'),
+    sb.from('agentes_reportes').select('id,agente_id,creado_en,titulo,resumen,alertas,correo_enviado_en,correo_error').order('creado_en', { ascending: false }).limit(60),
+  ]);
+  if (a.error || r.error) { $('cards').innerHTML = `<div class="card error">${esc(errTxt(a.error || r.error))}</div>`; return; }
+  st.agentes = a.data || []; st.reportes = {};
+  (r.data || []).forEach(x => (st.reportes[x.agente_id] = st.reportes[x.agente_id] || []).push(x));
+  await armarEscena(); crearActores(); actualizarEtiquetas(); pintarCards();
+  if (st.panel) abrirPanel(st.panel, st.panelRep);
+}
+function pintarCards() {
+  $('cards').innerHTML = st.agentes.map(ag => {
+    const e = estadoDe(ag.id), u = (st.reportes[ag.id] || [])[0];
+    return `<div class="card">
+      <div class="t"><span style="font-size:1.6rem">${esc(ag.emoji || '🤖')}</span><div><b>${esc(nombreDe(ag))}</b><div class="hor" style="margin:0">${esc(ag.nombre)}</div></div><span class="est ${e}">${EST[e] || e}</span></div>
+      <div class="rol">${esc(ag.rol || '')}</div><div class="hor">🕒 ${esc(ag.horario || '')}</div>
+      <div class="ult">${ag.tipo === 'pendiente' ? '<small>En capacitación</small>Falta programar lo que va a revisar.' : u ? `<small>Último reporte · ${cuando(u.creado_en)}</small>${esc(u.titulo)}` : '<small>Todavía no hay reportes</small>Hará su primer turno en su próximo horario.'}</div>
+      <div class="bt"><button class="btn sec" data-ver="${esc(ag.id)}">${ag.tipo === 'pendiente' ? '📋 Ver detalle' : '📄 Ver reporte'}</button>${ag.tipo === 'pendiente' ? '' : `<button class="btn" data-trab="${esc(ag.id)}" ${st.trabajando.has(ag.id) ? 'disabled' : ''}>▶ Trabajar ahora</button>`}</div>
+    </div>`;
+  }).join('') || '<div class="card vacio">No hay agentes activos.</div>';
+}
+async function trabajar(id) {
+  if (st.trabajando.has(id)) return;
+  st.trabajando.add(id); actualizarEtiquetas(); pintarCards();
+  const ini = Date.now();
+  const { error } = await sb.rpc('agente_trabajar', { p_id: id, p_correo: false });
+  await new Promise(r => setTimeout(r, Math.max(0, 3000 - (Date.now() - ini))));   // que se le vea trabajar
+  st.trabajando.delete(id);
+  if (error) { toast(errTxt(error)); actualizarEtiquetas(); pintarCards(); return; }
+  await cargar(); abrirPanel(id);
+}
+
+// ===================== REPORTE =====================
+function abrirPanel(id, repId) {
+  const ag = st.agentes.find(a => a.id === id); if (!ag) return;
+  const lista = st.reportes[id] || [], rep = lista.find(r => r.id === repId) || lista[0];
+  st.panel = id; st.panelRep = rep && rep.id;
+  const lineas = rep ? rep.resumen.split('\n').map(l => l.startsWith('   ') ? `<div class="s">${esc(l.trim())}</div>` : `<div class="l">${esc(l)}</div>`).join('') : '';
+  $('panel-caja').innerHTML = `
+    <div class="cab"><span style="font-size:1.8rem">${esc(ag.emoji || '🤖')}</span><div><b>${esc(nombreDe(ag))}</b> <button id="p-ren" style="border:0;background:none;cursor:pointer;font-size:.95rem" title="Cambiar nombre">✏️</button><div style="color:var(--tinta3);font-size:.8rem">${esc(ag.nombre)} · 🕒 ${esc(ag.horario || '')}</div></div><button class="x" id="p-x" aria-label="Cerrar">×</button></div>
+    <div id="p-renw" class="form oculto" style="margin-bottom:12px"><label for="p-alias">Nuevo nombre</label><div style="display:flex;gap:8px"><input id="p-alias" maxlength="30" value="${esc(nombreDe(ag))}"><button class="btn" id="p-alias-ok">Guardar</button></div></div>
+    ${ag.tipo === 'pendiente' ? `<div class="rep"><h3>📋 En capacitación</h3><div class="f">Lo que quieres que revise:</div><div style="white-space:pre-wrap">${esc(ag.instrucciones || '')}</div>
+      <div class="nota">Para que empiece a trabajar hay que programar su revisión con los datos del sistema. Copia este pedido y pásamelo en el chat.</div>
+      <button class="btn sec" id="p-copiar" style="margin-top:10px">📋 Copiar pedido</button></div>` : ''}
+    ${ag.tipo === 'pendiente' ? '' : rep ? `<div class="rep"><h3>${esc(rep.titulo)}</h3><div class="f">${cuando(rep.creado_en)}${rep.correo_enviado_en ? ' · 📧 enviado a tu correo' : rep.correo_error ? ' · ⚠️ correo no enviado' : ''}</div>${lineas}</div>` : '<div class="rep vacio">Todavía no hay reportes.</div>'}
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${ag.tipo === 'pendiente' ? '' : `<button class="btn" id="p-trab" ${st.trabajando.has(id) ? 'disabled' : ''}>▶ Trabajar ahora</button>`}${ag.tipo !== 'sistema' ? '<button class="btn sec" id="p-retirar">Retirar agente</button>' : ''}</div>
+    ${lista.length > 1 ? `<div class="hist"><div style="font-weight:700;margin-bottom:6px">Reportes anteriores</div>${lista.map(r => `<button data-rep="${r.id}" class="${rep && r.id === rep.id ? 'on' : ''}">${r.alertas > 0 ? '⚠️' : '✅'} ${esc(r.titulo)}<small>${cuando(r.creado_en)}</small></button>`).join('')}</div>` : ''}`;
+  $('panel').classList.remove('oculto');
+  $('p-x').onclick = cerrarPanel;
+  if ($('p-trab')) $('p-trab').onclick = () => { cerrarPanel(); trabajar(id); };
+  $('p-ren').onclick = () => { $('p-renw').classList.toggle('oculto'); $('p-alias').focus(); };
+  $('p-alias-ok').onclick = async () => {
+    const v = $('p-alias').value.trim(); if (!v) return;
+    const { error } = await sb.from('agentes').update({ alias: v }).eq('id', id);
+    if (error) return toast(/alias/.test(error.message) ? 'Falta correr agentes_2.sql en Supabase.' : errTxt(error));
+    toast('✓ Ahora se llama ' + v); cargar();
+  };
+  if ($('p-copiar')) $('p-copiar').onclick = async () => {
+    const t = `Quiero programar al agente ${nombreDe(ag)} (${ag.nombre}) de la oficina Kadima. Lo que debe revisar: ${ag.instrucciones || ''}`;
+    try { await navigator.clipboard.writeText(t); toast('✓ Pedido copiado'); } catch (e) { prompt('Copia este pedido:', t); }
+  };
+  if ($('p-retirar')) $('p-retirar').onclick = async () => {
+    if (!confirm(`¿Retirar a ${nombreDe(ag)} de la oficina? Deja de trabajar; sus reportes se guardan.`)) return;
+    const { error } = await sb.from('agentes').update({ activo: false }).eq('id', id);
+    if (error) return toast(errTxt(error));
+    cerrarPanel(); toast(nombreDe(ag) + ' fue retirado.'); cargar();
+  };
+  $('panel-caja').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => abrirPanel(id, Number(b.dataset.rep)));
+}
+function cerrarPanel() { st.panel = null; $('panel').classList.add('oculto'); }
+$('panel').addEventListener('mousedown', e => { if (e.target.id === 'panel') cerrarPanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarPanel(); });
+$('cards').addEventListener('click', e => { const v = e.target.closest('[data-ver]'), t = e.target.closest('[data-trab]'); if (v) abrirPanel(v.dataset.ver); if (t) trabajar(t.dataset.trab); });
+
+// ===================== NUEVO AGENTE =====================
+const EMOJIS = ['📒', '📦', '🧁', '🥐', '🧹', '📣', '🚚', '💡'];
+const COLORES = ['#2f5d8a', '#2e7d4f', '#6a3fa0', '#b3541e', '#37474f', '#a1356b'];
+function nuevoAgente() {
+  if (st.agentes.length >= 8) return toast('La oficina ya tiene 8 agentes (el máximo). Retira uno para crear otro.');
+  const f = { tipo: 'recordatorio', emoji: EMOJIS[0], color: COLORES[0], dias: new Set([1, 2, 3, 4, 5, 6, 7]) };
+  const pinta = () => {
+    $('panel-caja').innerHTML = `
+      <div class="cab"><span style="font-size:1.8rem">${f.emoji}</span><b>Nuevo agente</b><button class="x" id="n-x" aria-label="Cerrar">×</button></div>
+      <div class="form">
+        <label for="n-alias">Nombre</label><input id="n-alias" maxlength="30" placeholder="Ej. ValerIA">
+        <label for="n-puesto">Puesto</label><input id="n-puesto" maxlength="40" placeholder="Ej. Contabilidad">
+        <label>Ícono</label><div class="chips" id="n-emo">${EMOJIS.map(x => `<button type="button" class="${x === f.emoji ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
+        <label>Color del uniforme</label><div class="chips" id="n-col">${COLORES.map(c => `<button type="button" class="${c === f.color ? 'on' : ''}" data-v="${c}" aria-label="Color" style="background:${c};border-width:${c === f.color ? 3 : 1}px"></button>`).join('')}</div>
+        <label>¿Qué hará?</label>
+        <div class="tipos" id="n-tipo">
+          <button type="button" data-v="recordatorio" class="${f.tipo === 'recordatorio' ? 'on' : ''}"><b>⏰ Recordatorio</b><small>Te avisa con tu mensaje los días y a la hora que elijas. Empieza a trabajar solo.</small></button>
+          <button type="button" data-v="pendiente" class="${f.tipo === 'pendiente' ? 'on' : ''}"><b>🔎 Revisar datos del sistema</b><small>Ej. stock bajo, ventas, pedidos. Queda "en capacitación" hasta que se programe su revisión.</small></button>
+        </div>
+        ${f.tipo === 'recordatorio' ? `
+          <label>Días</label><div class="chips" id="n-dias">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d, i) => `<button type="button" class="${f.dias.has(i + 1) ? 'on' : ''}" data-v="${i + 1}">${d}</button>`).join('')}</div>
+          <label for="n-hora">Hora</label><input id="n-hora" type="time" value="08:00">
+          <label for="n-txt">Mensaje (un punto por línea)</label><textarea id="n-txt" placeholder="Ej.&#10;Pagar SUNAT antes del 15&#10;Revisar detracciones"></textarea>`
+        : `<label for="n-txt">¿Qué quieres que revise y cada cuánto?</label><textarea id="n-txt" placeholder="Ej. Cada mañana a las 7, que me avise qué insumos están por debajo del stock mínimo"></textarea>`}
+        <div class="error" id="n-err"></div>
+        <button class="btn" id="n-ok" style="width:100%;margin-top:6px">Crear agente</button>
+      </div>`;
+    $('n-x').onclick = cerrarPanel;
+    const guarda = () => ({ alias: $('n-alias').value, puesto: $('n-puesto').value, txt: $('n-txt').value, hora: $('n-hora') ? $('n-hora').value : '08:00' });
+    const vuelve = v => { $('n-alias').value = v.alias; $('n-puesto').value = v.puesto; $('n-txt').value = v.txt; if ($('n-hora')) $('n-hora').value = v.hora; };
+    const elegir = (cont, fn) => $(cont).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = guarda(); fn(b.dataset.v); pinta(); vuelve(v); };
+    elegir('n-emo', v => f.emoji = v); elegir('n-col', v => f.color = v); elegir('n-tipo', v => f.tipo = v);
+    if ($('n-dias')) elegir('n-dias', v => { const d = Number(v); f.dias.has(d) ? f.dias.delete(d) : f.dias.add(d); });
+    $('n-ok').onclick = async () => {
+      $('n-err').textContent = ''; $('n-ok').disabled = true;
+      const { data, error } = await sb.rpc('agente_crear', { p: { tipo: f.tipo, alias: $('n-alias').value, puesto: $('n-puesto').value, emoji: f.emoji, color: f.color,
+        dias: [...f.dias], hora: $('n-hora') ? $('n-hora').value : null, instrucciones: $('n-txt').value } });
+      $('n-ok').disabled = false;
+      if (error) return $('n-err').textContent = /agente_crear/.test(error.message) ? 'Falta correr agentes_2.sql en Supabase.' : error.message;
+      cerrarPanel(); toast('✓ Bienvenido(a), ' + $('n-alias').value.trim()); await cargar(); abrirPanel(data);
+    };
+  };
+  st.panel = null; pinta(); $('panel').classList.remove('oculto'); $('n-alias').focus();
+}
+$('b-nuevo').onclick = nuevoAgente;
+
+// ===================== ENTRAR =====================
+$('f-login').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('l-err').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('l-email').value.trim(), password: $('l-pass').value });
+  if (error) return $('l-err').textContent = /invalid/i.test(error.message) ? 'Correo o contraseña incorrectos.' : errTxt(error);
+  iniciar();
+});
+$('b-salir').onclick = async () => { await sb.auth.signOut(); iniciar(); };
+$('b-act').onclick = () => cargar();
+async function iniciar() {
+  const { data } = await sb.auth.getSession();
+  const dentro = !!data.session;
+  $('v-login').classList.toggle('oculto', dentro); $('v-app').classList.toggle('oculto', !dentro);
+  $('b-salir').classList.toggle('oculto', !dentro); $('b-act').classList.toggle('oculto', !dentro); $('b-nuevo').classList.toggle('oculto', !dentro);
+  if (dentro) cargar();
+}
+setInterval(() => { if (!document.hidden && !$('v-app').classList.contains('oculto') && !st.trabajando.size) cargar(); }, 60000);
+iniciar();
+</script>
+</body>
+</html>
