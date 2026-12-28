@@ -121,6 +121,7 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="modal oculto" id="modal"><div class="tarjeta" id="modal-c"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.79.0/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const SUPABASE_URL = 'https://odhcnrjbmydjghafichc.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK';
@@ -687,7 +688,10 @@ async function tabConteo() {
     <div style="overflow:auto;max-height:60vh"><table class="t"><thead><tr><th>Producto</th><th>Tipo</th><th class="n">Sistema</th><th class="n">Contado</th><th class="n">Diferencia</th></tr></thead><tbody id="k-filas"></tbody></table></div>
     <div class="fila" style="margin-top:12px;justify-content:space-between"><span id="k-resumen" style="color:var(--gris)"></span><button class="btn" id="k-ok">Cerrar conteo</button></div>
     <div class="error" id="k-error"></div><div class="okmsg" id="k-okmsg"></div></div>
-    <div class="bloque"><h3>Resultado de conteos</h3><div class="fila" style="margin-bottom:10px"><div class="campo" style="max-width:170px"><input type="date" id="k-dia" value="${hoy()}"></div></div><div id="k-hist" class="vacio">Cargando…</div></div>`;
+    <div class="bloque"><h3>Resultado de conteos</h3><div class="fila" style="margin-bottom:10px"><div class="campo" style="max-width:170px"><input type="date" id="k-dia" value="${hoy()}"></div>
+      <div class="campo" style="max-width:230px"><select id="k-hcat"><option value="">Todas las subcategorías</option></select></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap"><input type="checkbox" id="k-hpos" checked style="width:auto"> Solo stock positivo</label>
+      <button class="btn sec peq oculto" id="k-xls" type="button">⬇ Descargar Excel</button></div><div id="k-hist" class="vacio">Cargando…</div></div>`;
   const { data } = await sb.from('v_stock').select('producto_id,codigo,nombre,tipo_item,unidad_medida,cantidad').eq('almacen_id', st.alm.id).order('nombre');
   const filas = (data || []).map(r => ({ ...r, contado: '', n: '', f: 1 }));
   let tipo = '';
@@ -740,11 +744,37 @@ async function tabConteo() {
 }
 async function historialConteo() {
   const { data } = await sb.from('v_conteos').select('*').eq('almacen_id', st.alm.id).eq('fecha', $('k-dia').value).order('producto');
+  // subcategoría de cada producto (se carga una vez)
+  if (!st.catProd) {
+    const [pc, cs] = await Promise.all([sb.from('productos').select('id,nombre,categoria_id'), sb.from('categorias').select('id,nombre,categoria_principal')]);
+    const cat = {}; (cs.data || []).forEach(c => cat[c.id] = c);
+    st.catProd = { id: {}, nom: {} };
+    (pc.data || []).forEach(p => { const c = cat[p.categoria_id]; const v = c ? { sub: c.nombre, pri: c.categoria_principal || c.nombre } : { sub: 'Sin categoría', pri: 'Sin categoría' }; st.catProd.id[p.id] = v; st.catProd.nom[p.nombre] = v; });
+  }
+  const catDe = r => st.catProd.id[r.producto_id] || st.catProd.nom[r.producto] || { sub: 'Sin categoría', pri: 'Sin categoría' };
   $('k-hist').className = '';
-  if (!data || !data.length) return $('k-hist').innerHTML = '<div class="vacio">Sin conteos ese día.</div>';
-  const suma = t => data.filter(r => r.resultado === t).reduce((a, r) => a + Number(r.valor_diferencia || 0), 0);
-  $('k-hist').innerHTML = `<table class="t"><tr><th>Producto</th><th class="n">Sistema</th><th class="n">Contado</th><th class="n">Diferencia</th><th>Resultado</th><th class="n">Valor</th><th>Contó</th></tr>
-    ${data.map(r => `<tr><td>${esc(r.producto)}</td><td class="n">${C(r.cantidad_sistema, r.unidad_medida)}</td><td class="n">${C(r.cantidad_contada, r.unidad_medida)}</td><td class="n">${C(r.diferencia, r.unidad_medida)}</td>
+  const todos = data || [];
+  // lista de subcategorías del día
+  const sel = $('k-hcat'), prev = sel.value, subs = {};
+  todos.forEach(r => { const c = catDe(r); (subs[c.pri] = subs[c.pri] || new Set()).add(c.sub); });
+  sel.innerHTML = '<option value="">Todas las subcategorías</option>' + Object.keys(subs).sort().map(g => `<optgroup label="${esc(g)}">${[...subs[g]].sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</optgroup>`).join('');
+  sel.value = [...sel.options].some(o => o.value === prev) ? prev : '';
+  sel.onchange = $('k-hpos').onchange = historialConteo;
+  const fc = sel.value, pos = $('k-hpos').checked;
+  const rows = todos.filter(r => (!pos || Number(r.cantidad_sistema) > 0) && (!fc || catDe(r).sub === fc));
+  $('k-xls').classList.toggle('oculto', !rows.length);
+  if (!todos.length) return $('k-hist').innerHTML = '<div class="vacio">Sin conteos ese día.</div>';
+  if (!rows.length) return $('k-hist').innerHTML = '<div class="vacio">Ningún producto con esos filtros.</div>';
+  $('k-xls').onclick = () => {
+    const f = $('k-dia').value, filas = rows.map(r => ({ Producto: r.producto, 'Categoría': catDe(r).pri, 'Subcategoría': catDe(r).sub, Unidad: r.unidad_medida, Sistema: Number(r.cantidad_sistema), Contado: Number(r.cantidad_contada),
+      Diferencia: Number(r.diferencia), Resultado: r.resultado, 'Valor S/': Number(r.valor_diferencia || 0), 'Contó': r.usuario || '' }));
+    const ws = XLSX.utils.json_to_sheet(filas); ws['!cols'] = [{ wch: 32 }, { wch: 16 }, { wch: 20 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 11 }, { wch: 11 }, { wch: 10 }, { wch: 14 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Conteo');
+    XLSX.writeFile(wb, `conteo_${st.alm.nombre.replace(/[^\wáéíóúñ ]/gi, '').trim().replace(/\s+/g, '_')}_${f}${fc ? '_' + fc.replace(/\s+/g, '_') : ''}.xlsx`);
+  };
+  const suma = t => rows.filter(r => r.resultado === t).reduce((a, r) => a + Number(r.valor_diferencia || 0), 0);
+  $('k-hist').innerHTML = `<div style="font-size:12px;color:#777;margin-bottom:6px">${rows.length} de ${todos.length} productos contados</div><table class="t"><tr><th>Producto</th><th>Subcategoría</th><th class="n">Sistema</th><th class="n">Contado</th><th class="n">Diferencia</th><th>Resultado</th><th class="n">Valor</th><th>Contó</th></tr>
+    ${rows.map(r => `<tr><td>${esc(r.producto)}</td><td style="font-size:12px;color:#777">${esc(catDe(r).sub)}</td><td class="n">${C(r.cantidad_sistema, r.unidad_medida)}</td><td class="n">${C(r.cantidad_contada, r.unidad_medida)}</td><td class="n">${C(r.diferencia, r.unidad_medida)}</td>
       <td><span class="res ${r.resultado}">${r.resultado}</span></td><td class="n">${S(r.valor_diferencia)}</td><td>${esc(r.usuario || '')}</td></tr>`).join('')}</table>
     <div class="total"><span>Consumo <b>${S(suma('consumo'))}</b></span><span>Faltantes <b class="neg">${S(suma('faltante'))}</b></span><span>Sobrantes <b>${S(Math.abs(suma('sobrante')))}</b></span></div>`;
 }
