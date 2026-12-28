@@ -674,6 +674,27 @@ async function tabPorcionar() {
   };
 }
 
+// ===== CATEGORÍA / SUBCATEGORÍA (como en caja) =====
+async function cargarCats() {
+  if (st.catProd) return;
+  const [pc, cs] = await Promise.all([sb.from('productos').select('id,nombre,categoria_id'), sb.from('categorias').select('id,nombre,categoria_principal')]);
+  const cat = {}; (cs.data || []).forEach(c => cat[c.id] = c);
+  st.catProd = { id: {}, nom: {} };
+  (pc.data || []).forEach(p => { const c = cat[p.categoria_id]; const v = c ? { sub: c.nombre, pri: c.categoria_principal || c.nombre } : { sub: 'Sin categoría', pri: 'Sin categoría' }; st.catProd.id[p.id] = v; st.catProd.nom[p.nombre] = v; });
+}
+const catDeP = (id, nombre) => (st.catProd && (st.catProd.id[id] || st.catProd.nom[nombre])) || { sub: 'Sin categoría', pri: 'Sin categoría' };
+// llena Categoría y Subcategoría con lo que hay en la lista; la subcategoría depende de la categoría elegida
+function llenarCats(selC, selS, lista) {
+  const pc = selC.value, ps = selS.value, grupos = {};
+  lista.forEach(c => (grupos[c.pri] = grupos[c.pri] || new Set()).add(c.sub));
+  selC.innerHTML = '<option value="">Todas las categorías</option>' + Object.keys(grupos).sort().map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  selC.value = grupos[pc] ? pc : '';
+  const subs = selC.value ? [...grupos[selC.value]] : [...new Set(lista.map(c => c.sub))];
+  selS.innerHTML = '<option value="">Todas las subcategorías</option>' + subs.sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  selS.value = subs.includes(ps) ? ps : '';
+}
+const pasaCat = (c, selC, selS) => (!selC.value || c.pri === selC.value) && (!selS.value || c.sub === selS.value);
+
 // ===== CONTEO / CIERRE =====
 async function tabConteo() {
   const esProd = st.alm.diferencia_es_consumo;
@@ -683,13 +704,16 @@ async function tabConteo() {
     <div class="fila" style="margin-bottom:10px">
       <div class="chips" id="k-tipos">${[['', 'Todos'], ['insumo', 'Insumos'], ['intermedio', 'Bases'], ['producto_terminado', 'Terminados'], ['paqueteria', 'Paquetería'], ['mercaderia', 'Mercadería']].map(([k, n]) => `<button data-k="${k}" class="${k ? '' : 'activa'}">${n}</button>`).join('')}</div>
       <div class="campo" style="max-width:280px"><input id="k-q" placeholder="Buscar"></div>
+      <div class="campo" style="max-width:200px"><select id="k-cat"></select></div>
+      <div class="campo" style="max-width:220px"><select id="k-sub"></select></div>
       <div class="campo buscador" style="max-width:300px"><input id="k-add" placeholder="+ Agregar producto que no aparece" autocomplete="off"><div class="resultados oculto" id="k-res"></div></div>
     </div>
     <div style="overflow:auto;max-height:60vh"><table class="t"><thead><tr><th>Producto</th><th>Tipo</th><th class="n">Sistema</th><th class="n">Contado</th><th class="n">Diferencia</th></tr></thead><tbody id="k-filas"></tbody></table></div>
     <div class="fila" style="margin-top:12px;justify-content:space-between"><span id="k-resumen" style="color:var(--gris)"></span><button class="btn" id="k-ok">Cerrar conteo</button></div>
     <div class="error" id="k-error"></div><div class="okmsg" id="k-okmsg"></div></div>
     <div class="bloque"><h3>Resultado de conteos</h3><div class="fila" style="margin-bottom:10px"><div class="campo" style="max-width:170px"><input type="date" id="k-dia" value="${hoy()}"></div>
-      <div class="campo" style="max-width:230px"><select id="k-hcat"><option value="">Todas las subcategorías</option></select></div>
+      <div class="campo" style="max-width:200px"><select id="k-hcat"></select></div>
+      <div class="campo" style="max-width:220px"><select id="k-hsub"></select></div>
       <label style="display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap"><input type="checkbox" id="k-hpos" checked style="width:auto"> Solo stock positivo</label>
       <button class="btn sec peq oculto" id="k-xls" type="button">⬇ Descargar Excel</button></div><div id="k-hist" class="vacio">Cargando…</div></div>`;
   const { data } = await sb.from('v_stock').select('producto_id,codigo,nombre,tipo_item,unidad_medida,cantidad').eq('almacen_id', st.alm.id).order('nombre');
@@ -697,7 +721,8 @@ async function tabConteo() {
   let tipo = '';
   const pintar = () => {
     const q = $('k-q').value.trim().toLowerCase();
-    $('k-filas').innerHTML = filas.map((r, i) => ({ r, i })).filter(({ r }) => (!tipo || r.tipo_item === tipo) && (!q || r.nombre.toLowerCase().includes(q) || r.codigo.toLowerCase().includes(q)))
+    llenarCats($('k-cat'), $('k-sub'), filas.map(r => catDeP(r.producto_id, r.nombre)));
+    $('k-filas').innerHTML = filas.map((r, i) => ({ r, i })).filter(({ r }) => (!tipo || r.tipo_item === tipo) && pasaCat(catDeP(r.producto_id, r.nombre), $('k-cat'), $('k-sub')) && (!q || r.nombre.toLowerCase().includes(q) || r.codigo.toLowerCase().includes(q)))
       .map(({ r, i }) => { const d = r.contado === '' ? null : Number(r.cantidad) - Number(r.contado);
         return `<tr><td>${esc(r.nombre)} <small style="color:#999">${r.codigo}</small></td><td>${tipoTag(r.tipo_item)}</td><td class="n">${C(r.cantidad, r.unidad_medida)}</td>
         <td class="n"><input type="number" step="0.001" min="0" class="conteo-in" data-i="${i}" value="${r.n}">${presDe(r.producto_id).length ? `<br><select class="k-pres" data-i="${i}" style="margin-top:3px;padding:4px;font-size:12px;width:auto"><option value="1">${UNI[r.unidad_medida]}</option>${presDe(r.producto_id).map(x => `<option value="${x.factor}" ${x.factor === r.f ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select><small class="k-eq" style="display:block;color:var(--gris)">${r.f > 1 && r.n !== '' ? '= ' + C(r.contado, r.unidad_medida) : ''}</small>` : ''}</td>
@@ -740,28 +765,21 @@ async function tabConteo() {
     $('k-okmsg').textContent = `✓ Conteo cerrado: ${data.consumos} consumo(s) y ${data.ajustes} ajuste(s) registrados.`;
   };
   $('k-dia').onchange = historialConteo;
+  $('k-cat').onchange = () => { $('k-sub').value = ''; pintar(); }; $('k-sub').onchange = pintar;
+  await cargarCats();
   pintar(); historialConteo();
 }
 async function historialConteo() {
   const { data } = await sb.from('v_conteos').select('*').eq('almacen_id', st.alm.id).eq('fecha', $('k-dia').value).order('producto');
-  // subcategoría de cada producto (se carga una vez)
-  if (!st.catProd) {
-    const [pc, cs] = await Promise.all([sb.from('productos').select('id,nombre,categoria_id'), sb.from('categorias').select('id,nombre,categoria_principal')]);
-    const cat = {}; (cs.data || []).forEach(c => cat[c.id] = c);
-    st.catProd = { id: {}, nom: {} };
-    (pc.data || []).forEach(p => { const c = cat[p.categoria_id]; const v = c ? { sub: c.nombre, pri: c.categoria_principal || c.nombre } : { sub: 'Sin categoría', pri: 'Sin categoría' }; st.catProd.id[p.id] = v; st.catProd.nom[p.nombre] = v; });
-  }
-  const catDe = r => st.catProd.id[r.producto_id] || st.catProd.nom[r.producto] || { sub: 'Sin categoría', pri: 'Sin categoría' };
+  await cargarCats();
+  const catDe = r => catDeP(r.producto_id, r.producto);
   $('k-hist').className = '';
   const todos = data || [];
-  // lista de subcategorías del día
-  const sel = $('k-hcat'), prev = sel.value, subs = {};
-  todos.forEach(r => { const c = catDe(r); (subs[c.pri] = subs[c.pri] || new Set()).add(c.sub); });
-  sel.innerHTML = '<option value="">Todas las subcategorías</option>' + Object.keys(subs).sort().map(g => `<optgroup label="${esc(g)}">${[...subs[g]].sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</optgroup>`).join('');
-  sel.value = [...sel.options].some(o => o.value === prev) ? prev : '';
-  sel.onchange = $('k-hpos').onchange = historialConteo;
-  const fc = sel.value, pos = $('k-hpos').checked;
-  const rows = todos.filter(r => (!pos || Number(r.cantidad_sistema) > 0) && (!fc || catDe(r).sub === fc));
+  llenarCats($('k-hcat'), $('k-hsub'), todos.map(catDe));
+  $('k-hcat').onchange = () => { $('k-hsub').value = ''; historialConteo(); };
+  $('k-hsub').onchange = $('k-hpos').onchange = historialConteo;
+  const fc = $('k-hsub').value || $('k-hcat').value, pos = $('k-hpos').checked;
+  const rows = todos.filter(r => (!pos || Number(r.cantidad_sistema) > 0) && pasaCat(catDe(r), $('k-hcat'), $('k-hsub')));
   $('k-xls').classList.toggle('oculto', !rows.length);
   if (!todos.length) return $('k-hist').innerHTML = '<div class="vacio">Sin conteos ese día.</div>';
   if (!rows.length) return $('k-hist').innerHTML = '<div class="vacio">Ningún producto con esos filtros.</div>';
