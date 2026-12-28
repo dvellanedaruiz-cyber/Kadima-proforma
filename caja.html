@@ -1730,15 +1730,22 @@ async function consultarPendientes() {
   try {
     const hace30 = new Date(Date.now() - 30 * 60000).toISOString(), hace7d = new Date(Date.now() - 7 * 864e5).toISOString();
     const { data } = await sb.from('ventas').select('id').eq('estado_sunat', 'pendiente').not('respuesta_nubefact', 'is', null)
-      .neq('tipo_doc', 'nota_venta').lt('emitida_en', hace30).gt('emitida_en', hace7d).order('id').limit(30);
-    for (const v of data || []) {
+      .neq('tipo_doc', 'nota_venta').neq('estado', 'anulada').lt('emitida_en', hace30).gt('emitida_en', hace7d).order('id').limit(300);
+    // se consultan primero los que hace más tiempo no se revisan (antes siempre eran los mismos 30 más antiguos)
+    const ult = leer('consultaSunat') || {};
+    const lote = (data || []).sort((a, b) => (ult[a.id] || 0) - (ult[b.id] || 0)).slice(0, 40);
+    for (const v of lote) {
       try { await sb.functions.invoke('nubefact', { body: { venta_id: v.id, accion: 'consultar' } }); } catch (e) {}
+      ult[v.id] = Date.now();
     }
+    const vivos = new Set((data || []).map(v => String(v.id)));
+    Object.keys(ult).forEach(k => { if (!vivos.has(k)) delete ult[k]; });
+    guardar('consultaSunat', ult);
   } catch (e) {}
   consultando = false;
 }
 setTimeout(consultarPendientes, 20000);
-setInterval(consultarPendientes, 30 * 60000);
+setInterval(consultarPendientes, 15 * 60000);
 
 // ===== COLA: envía las ventas hechas sin internet =====
 let enviando = false;

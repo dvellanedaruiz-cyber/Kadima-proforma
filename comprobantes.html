@@ -98,6 +98,7 @@ table.lista{width:100%;border-collapse:collapse;background:#fff;border-radius:12
     <button class="btn" id="f-buscar">Buscar</button>
     <button class="btn-sec" id="f-excel" style="padding:9px 14px" title="Una fila por producto (formato Ventas Mensual de restaurant.pe)">📥 Excel detallado</button>
     <button class="btn-sec" id="f-excel-g" style="padding:9px 14px" title="Una fila por comprobante, con sus productos al costado (formato general de restaurant.pe)">📥 Excel general</button>
+    <button class="btn-sec" id="f-sunat" style="padding:9px 14px" title="Pregunta a Nubefact/SUNAT el estado de las boletas y facturas que siguen en pendiente (últimos 30 días)">🔄 Actualizar estado SUNAT</button>
   </div>
   <div class="resumen" id="resumen"></div>
   <div class="tabla-wrap"><table class="lista"><thead><tr>
@@ -219,6 +220,24 @@ async function iniciar() {
 
 // ===== Búsqueda =====
 $('f-buscar').onclick = () => buscar();
+// boletas/facturas en "pendiente": se consulta su estado real a Nubefact (las boletas se aceptan con el resumen diario)
+$('f-sunat').onclick = async () => {
+  const b = $('f-sunat'), desde = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { data, error } = await sb.from('ventas').select('id').eq('estado_sunat', 'pendiente').neq('tipo_doc', 'nota_venta').neq('estado', 'anulada')
+    .not('respuesta_nubefact', 'is', null).gt('emitida_en', desde).order('id').limit(500);
+  if (error) return alert('No se pudo leer: ' + error.message);
+  if (!data.length) return alert('No hay comprobantes pendientes. ✓');
+  b.disabled = true; let fallo = 0;
+  for (let i = 0; i < data.length; i++) {
+    b.textContent = `Consultando ${i + 1} de ${data.length}…`;
+    try { const r = await sb.functions.invoke('nubefact', { body: { venta_id: data[i].id, accion: 'consultar' } }); if (r.error) fallo++; } catch (e) { fallo++; }
+  }
+  const { data: sigue } = await sb.from('ventas').select('id').in('id', data.map(x => x.id)).eq('estado_sunat', 'pendiente');
+  b.disabled = false; b.textContent = '🔄 Actualizar estado SUNAT';
+  const n = (sigue || []).length;
+  alert(`Consultados: ${data.length}\n✓ Actualizados: ${data.length - n}\nSiguen pendientes: ${n}` + (fallo ? `\n⚠ ${fallo} consulta(s) con error` : '') + (n ? '\n\nLas boletas de hoy pasan a aceptadas cuando Nubefact envía el resumen diario (normalmente al día siguiente).' : ''));
+  buscar();
+};
 $('f-q').onkeydown = e => { if (e.key === 'Enter') buscar(); };
 async function buscar(soloId) {
   $('a-error').textContent = '';
