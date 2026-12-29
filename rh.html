@@ -125,6 +125,10 @@ table.hor tr.area td{font-size:11.5px;font-weight:700;color:var(--vino);text-tra
   main{padding:12px 12px 40px}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .m-ocultar{display:none}
+  /* celular: las pestañas bajan a una segunda fila (antes quedaban sin espacio y no se veían) */
+  header{flex-wrap:wrap;gap:8px 10px}
+  header h1{flex:1}
+  .tabs{order:3;flex:1 1 100%;padding-bottom:2px}
 }
 </style>
 </head>
@@ -153,6 +157,7 @@ table.hor tr.area td{font-size:11.5px;font-weight:700;color:var(--vino);text-tra
       <button data-tab="sol">Solicitudes</button>
       <button data-tab="pla">Planilla</button>
       <button data-tab="post">Postulantes</button>
+      <button data-tab="cap">Capacitación</button>
     </nav>
     <button id="b-cuenta" title="Cerrar sesión y entrar con otra cuenta" style="background:rgba(255,255,255,.15);color:inherit;border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap">👤 <span id="b-cuenta-mail"></span> · Cambiar de cuenta</button>
   </header>
@@ -253,14 +258,220 @@ async function cargarTodo() {
 }
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) irTab(b.dataset.tab); };
 function irTab(t) {
-  if (!['trab', 'acc', 'hor', 'nov', 'sol', 'pla', 'post'].includes(t)) t = 'trab';
+  if (!['trab', 'acc', 'hor', 'nov', 'sol', 'pla', 'post', 'cap'].includes(t)) t = 'trab';
   st.tab = t; guardar('tab', t); $('main').onclick = null;
   [...$('tabs').children].forEach(b => b.classList.toggle('activa', b.dataset.tab === t));
-  ({ trab: tabTrab, acc: tabAcc, hor: tabHor, nov: tabNov, sol: tabSol, pla: tabPla, post: tabPost })[t]();
+  ({ trab: tabTrab, acc: tabAcc, hor: tabHor, nov: tabNov, sol: tabSol, pla: tabPla, post: tabPost, cap: tabCap })[t]();
 }
 function abrirModal(html) { $('modal-caja').innerHTML = html; $('modal').classList.remove('oculto'); }
 function cerrarModal() { $('modal').classList.add('oculto'); $('modal-caja').innerHTML = ''; }
 $('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') cerrarModal(); });
+
+// ===================== CAPACITACIÓN =====================
+st.cap = { vista: 'ses', cuando: 'prox' };
+const CAP_EST = { propuesta: ['med', 'Propuesta'], confirmada: ['az', 'Confirmada'], realizada: ['ok', 'Realizada'], cancelada: ['', 'Cancelada'] };
+const capErr = e => /cap_|schema cache|does not exist/.test(e?.message || '') ? 'Falta correr 108_capacitacion.sql en Supabase.' : errTxt(e);
+const capGente = () => st.trab.filter(t => t.activo && ['tienda', 'cocina'].includes(t.area));
+// TM incluye a quien apoya en tienda en la mañana (AP)
+const enTurno = (turnoDia, turnoSes) => turnoDia === turnoSes || (turnoSes === 'TM' && turnoDia === 'AP');
+async function capCargar() {
+  const [c, t, s, a] = await Promise.all([
+    sb.from('cap_cursos').select('*').order('orden'),
+    sb.from('cap_temas').select('*').order('orden'),
+    sb.from('cap_sesiones').select('*').order('fecha').order('turno'),
+    sb.from('cap_asistencia').select('*'),
+  ]);
+  const e = c.error || t.error || s.error || a.error; if (e) throw e;
+  Object.assign(st.cap, { cursos: c.data, temas: t.data, sesiones: s.data, asis: a.data });
+}
+const capTema = id => st.cap.temas.find(t => t.id === id) || {};
+const capCurso = id => st.cap.cursos.find(c => c.id === id) || {};
+const capAsisDe = sid => st.cap.asis.filter(a => a.sesion_id === sid);
+async function horarioRango(desde, hasta) {
+  const { data, error } = await sb.from('horario_dias').select('trabajador_id,fecha,turno').gte('fecha', desde).lte('fecha', hasta);
+  if (error) throw error;
+  const m = {}; (data || []).forEach(h => m[h.trabajador_id + '|' + h.fecha] = h.turno); return m;
+}
+const quienesTrabajan = (hor, fecha, turno) => capGente().filter(t => enTurno(hor[t.id + '|' + fecha], turno));
+
+async function tabCap() {
+  $('main').innerHTML = '<div class="cargando">Cargando…</div>';
+  try { await capCargar(); } catch (e) { $('main').innerHTML = `<div class="bloque error">${esc(capErr(e))}</div>`; return; }
+  const v = st.cap.vista;
+  $('main').innerHTML = `<div class="bloque"><div class="barra-acc">
+      <span class="chips" id="cap-v">${[['ses', '📅 Sesiones'], ['pend', '🔁 Por recuperar'], ['pun', '🏆 Puntaje'], ['tem', '📚 Cursos y temas']].map(([k, n]) => `<button data-v="${k}" class="${v === k ? 'activa' : ''}">${n}</button>`).join('')}</span>
+      <span class="esp"></span>${v === 'ses' ? '<button class="btn" id="cap-nueva">+ Nueva sesión</button>' : ''}</div>
+    <div id="cap-c"></div></div>`;
+  $('cap-v').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { st.cap.vista = b.dataset.v; tabCap(); } };
+  if ($('cap-nueva')) $('cap-nueva').onclick = () => capNueva();
+  ({ ses: capSesiones, pend: capPendientes, pun: capPuntaje, tem: capTemas })[v]();
+}
+
+function capSesiones() {
+  const hoy = iso(new Date()), prox = st.cap.cuando === 'prox';
+  const L = st.cap.sesiones.filter(s => prox ? s.fecha >= hoy && s.estado !== 'realizada' : s.fecha < hoy || s.estado === 'realizada');
+  if (!prox) L.reverse();
+  $('cap-c').innerHTML = `<div class="barra-acc"><span class="chips" id="cap-cu"><button data-c="prox" class="${prox ? 'activa' : ''}">Próximas</button><button data-c="pas" class="${!prox ? 'activa' : ''}">Pasadas</button></span>
+      <span class="cod">Las <span class="tag med">Propuestas</span> las arma EmilIA; confírmalas o cámbialas.</span></div>
+    ${L.length ? `<div class="tablawrap"><table class="t"><tr><th>Fecha</th><th>Turno</th><th>Tema</th><th>Estado</th><th class="n">Asistencia</th><th>Material</th><th></th></tr>
+      ${L.map(s => { const t = capTema(s.tema_id), A = capAsisDe(s.id), [cl, tx] = CAP_EST[s.estado];
+        return `<tr class="clic" data-ses="${s.id}"><td class="cod">${fechaTxt(s.fecha)}${s.hora ? ' · ' + esc(s.hora) : ''}</td><td><b>${s.turno}</b></td>
+          <td><b>${esc(t.titulo)}</b>${s.es_recuperacion ? ' <span class="tag az">Recuperación</span>' : ''}<div class="cod">${esc(capCurso(t.curso_id).nombre || '')}${s.ciclo > 1 ? ` · vuelta ${s.ciclo}` : ''}</div></td>
+          <td><span class="tag ${cl}">${tx}</span></td><td class="n">${A.length ? `${A.filter(a => a.asistio).length}/${A.length}` : '—'}</td>
+          <td>${s.material_url ? `<a href="${esc(s.material_url)}" target="_blank" rel="noopener">📎 Abrir</a>` : '<span class="cod">—</span>'}</td>
+          <td class="n">${s.estado === 'propuesta' ? `<button class="btn peq" data-conf="${s.id}">✓ Confirmar</button>` : ''}</td></tr>`; }).join('')}
+    </table></div>` : `<p class="cod">${prox ? 'No hay sesiones programadas. Crea una con "+ Nueva sesión" o espera la propuesta de EmilIA.' : 'Todavía no hay sesiones pasadas.'}</p>`}`;
+  $('cap-cu').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { st.cap.cuando = b.dataset.c; capSesiones(); } };
+  $('cap-c').onclick = async e => {
+    const c = e.target.closest('[data-conf]');
+    if (c) { e.stopPropagation(); const r = await sb.from('cap_sesiones').update({ estado: 'confirmada' }).eq('id', Number(c.dataset.conf)); if (r.error) return alert(capErr(r.error)); toast('✓ Sesión confirmada'); return tabCap(); }
+    const tr = e.target.closest('[data-ses]'); if (tr && !e.target.closest('a')) capSesion(st.cap.sesiones.find(s => s.id === Number(tr.dataset.ses)));
+  };
+}
+
+const capOptsTemas = sel => st.cap.cursos.map(c => `<optgroup label="${esc(c.nombre)}">${st.cap.temas.filter(t => t.curso_id === c.id && t.activo).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.titulo)}</option>`).join('')}</optgroup>`).join('');
+async function capNueva(pre = {}) {
+  abrirModal(`<div class="cab"><h3>${pre.es_recuperacion ? 'Programar recuperación' : 'Nueva sesión'}</h3><span class="esp"></span><button class="cerrar" id="cn-x">×</button></div>
+    <div class="form"><label class="d2">Tema <select id="cn-t">${capOptsTemas(pre.tema_id)}</select></label>
+      <label>Fecha <input type="date" id="cn-f" value="${pre.fecha || iso(masDias(new Date(), 1))}"></label>
+      <label>Turno <select id="cn-tu"><option value="TM" ${pre.turno === 'TM' ? 'selected' : ''}>Mañana (TM)</option><option value="TT" ${pre.turno === 'TT' ? 'selected' : ''}>Tarde (TT)</option></select></label>
+      <label>Hora <input id="cn-h" placeholder="ej. 15:00" value="${esc(pre.hora || '')}"></label>
+      <label>Preguntas del quiz <input type="number" id="cn-p" min="1" max="20" value="5"></label>
+      <label class="d2">Enlace del material (opcional) <input id="cn-m" placeholder="https://…"></label></div>
+    <p class="ayuda" id="cn-quien"></p><div class="error" id="cn-err"></div>
+    <div class="pie"><span class="esp"></span><button class="btn gris" id="cn-no">Cancelar</button><button class="btn" id="cn-ok">Guardar</button></div>`);
+  $('cn-x').onclick = $('cn-no').onclick = cerrarModal;
+  const verQuien = async () => {
+    try { const f = $('cn-f').value, hor = await horarioRango(f, f), q = quienesTrabajan(hor, f, $('cn-tu').value);
+      $('cn-quien').innerHTML = q.length ? `Ese turno trabajan (${q.length}): <b>${q.map(t => esc(t.nombre_corto)).join(', ')}</b>` : 'Nadie tiene ese turno en el horario ese día.'; } catch (e) { $('cn-quien').textContent = ''; }
+  };
+  $('cn-f').onchange = $('cn-tu').onchange = verQuien; verQuien();
+  $('cn-ok').onclick = async () => {
+    if (!$('cn-f').value) return $('cn-err').textContent = 'Elige la fecha.';
+    const tema = Number($('cn-t').value), vueltas = st.cap.sesiones.filter(s => s.tema_id === tema && s.estado === 'realizada').map(s => s.ciclo);
+    const r = await sb.from('cap_sesiones').insert({ tema_id: tema, fecha: $('cn-f').value, turno: $('cn-tu').value, hora: $('cn-h').value.trim() || null,
+      preguntas: Number($('cn-p').value) || 5, material_url: $('cn-m').value.trim() || null, estado: 'confirmada', es_recuperacion: !!pre.es_recuperacion,
+      ciclo: pre.es_recuperacion ? Math.max(1, ...vueltas) : 1 });
+    if (r.error) return $('cn-err').textContent = capErr(r.error);
+    cerrarModal(); toast('✓ Sesión programada'); st.cap.vista = 'ses'; st.cap.cuando = 'prox'; tabCap();
+  };
+}
+
+// asistencia y notas: se listan los que trabajan ese turno según el horario
+async function capSesion(s) {
+  const t = capTema(s.tema_id), A = capAsisDe(s.id);
+  let hor = {}; try { hor = await horarioRango(s.fecha, s.fecha); } catch (e) {}
+  const esperados = quienesTrabajan(hor, s.fecha, s.turno).map(x => x.id);
+  const ids = [...new Set([...esperados, ...A.map(a => a.trabajador_id)])];
+  const filas = ids.map(id => ({ t: st.trab.find(x => x.id === id), a: A.find(x => x.trabajador_id === id), esperado: esperados.includes(id) })).filter(x => x.t)
+    .sort((a, b) => a.t.nombre_corto.localeCompare(b.t.nombre_corto));
+  const otros = capGente().filter(x => !ids.includes(x.id));
+  abrirModal(`<div class="cab"><h3>${esc(t.titulo)}</h3><span class="esp"></span><button class="cerrar" id="cs-x">×</button></div>
+    <p class="ayuda">${esc(capCurso(t.curso_id).nombre || '')} · ${fechaTxt(s.fecha)} · Turno <b>${s.turno}</b>${s.hora ? ' · ' + esc(s.hora) : ''} · <span class="tag ${CAP_EST[s.estado][0]}">${CAP_EST[s.estado][1]}</span>
+      ${s.material_url ? ` · <a href="${esc(s.material_url)}" target="_blank" rel="noopener">📎 Material</a>` : ''}</p>
+    <p class="ayuda">Aparecen quienes trabajan ese turno según el horario. Marca quién asistió y anota sus aciertos del quiz (de ${s.preguntas}).</p>
+    <div class="tablawrap"><table class="t" id="cs-tabla"><tr><th>Trabajador</th><th>Asistió</th><th class="n">Aciertos</th></tr>
+      ${filas.map(({ t: w, a, esperado }) => `<tr data-w="${w.id}"><td><b>${esc(w.nombre_corto)}</b>${esperado ? '' : ' <span class="cod">(no estaba en el horario)</span>'}</td>
+        <td><input type="checkbox" class="cs-as" style="width:auto" ${a?.asistio ? 'checked' : ''}></td>
+        <td class="n"><input type="number" class="cs-ac" min="0" max="${s.preguntas}" step="1" style="width:70px" value="${a?.aciertos ?? ''}"></td></tr>`).join('') || '<tr><td colspan="3" class="cod">Nadie tiene ese turno en el horario. Agrega a las personas abajo.</td></tr>'}
+    </table></div>
+    ${otros.length ? `<div class="barra-acc" style="margin-top:8px"><select id="cs-otro"><option value="">+ Agregar a otra persona…</option>${otros.map(w => `<option value="${w.id}">${esc(w.nombre_corto)}</option>`).join('')}</select></div>` : ''}
+    <div class="form" style="margin-top:8px"><label>Fecha <input type="date" id="cs-f" value="${s.fecha}"></label><label>Turno <select id="cs-tu"><option ${s.turno === 'TM' ? 'selected' : ''}>TM</option><option ${s.turno === 'TT' ? 'selected' : ''}>TT</option></select></label>
+      <label>Hora <input id="cs-h" value="${esc(s.hora || '')}"></label><label>Preguntas <input type="number" id="cs-p" min="1" max="20" value="${s.preguntas}"></label>
+      <label class="d2">Enlace del material <input id="cs-m" value="${esc(s.material_url || '')}"></label></div>
+    <div class="error" id="cs-err"></div>
+    <div class="pie"><button class="btn gris" id="cs-can">${s.estado === 'cancelada' ? '↩ Reactivar' : '✕ Cancelar sesión'}</button><span class="esp"></span><button class="btn gris" id="cs-no">Cerrar</button><button class="btn" id="cs-ok">Guardar</button></div>`);
+  $('cs-x').onclick = $('cs-no').onclick = cerrarModal;
+  if ($('cs-otro')) $('cs-otro').onchange = () => {
+    const w = st.trab.find(x => x.id === Number($('cs-otro').value)); if (!w) return;
+    $('cs-tabla').insertAdjacentHTML('beforeend', `<tr data-w="${w.id}"><td><b>${esc(w.nombre_corto)}</b> <span class="cod">(no estaba en el horario)</span></td><td><input type="checkbox" class="cs-as" style="width:auto" checked></td>
+      <td class="n"><input type="number" class="cs-ac" min="0" max="${s.preguntas}" step="1" style="width:70px"></td></tr>`);
+    $('cs-otro').querySelector(`option[value="${w.id}"]`).remove(); $('cs-otro').value = '';
+  };
+  document.querySelectorAll('#cs-tabla .cs-ac').forEach(i => i.oninput = () => { if (i.value !== '') i.closest('tr').querySelector('.cs-as').checked = true; });
+  $('cs-can').onclick = async () => {
+    const r = await sb.from('cap_sesiones').update({ estado: s.estado === 'cancelada' ? 'confirmada' : 'cancelada' }).eq('id', s.id);
+    if (r.error) return $('cs-err').textContent = capErr(r.error); cerrarModal(); tabCap();
+  };
+  $('cs-ok').onclick = async () => {
+    const preg = Number($('cs-p').value) || s.preguntas;
+    const filasA = [...document.querySelectorAll('#cs-tabla tr[data-w]')].map(tr => {
+      const ac = tr.querySelector('.cs-ac').value;
+      return { sesion_id: s.id, trabajador_id: Number(tr.dataset.w), asistio: tr.querySelector('.cs-as').checked, aciertos: ac === '' ? null : Math.min(preg, Math.max(0, Number(ac))) };
+    });
+    const marco = filasA.some(f => f.asistio);
+    const upd = { fecha: $('cs-f').value || s.fecha, turno: $('cs-tu').value, hora: $('cs-h').value.trim() || null, preguntas: preg, material_url: $('cs-m').value.trim() || null };
+    if (marco && s.estado !== 'cancelada') upd.estado = 'realizada';
+    const r1 = await sb.from('cap_sesiones').update(upd).eq('id', s.id);
+    if (r1.error) return $('cs-err').textContent = capErr(r1.error);
+    if (filasA.length) { const r2 = await sb.from('cap_asistencia').upsert(filasA, { onConflict: 'sesion_id,trabajador_id' }); if (r2.error) return $('cs-err').textContent = capErr(r2.error); }
+    cerrarModal(); toast(marco ? '✓ Asistencia guardada' : '✓ Guardado'); tabCap();
+  };
+}
+
+// quiénes faltaron a un tema y todavía no lo recuperaron, con fechas propuestas según su horario
+async function capPendientes() {
+  const hoy = iso(new Date()), hasta = iso(masDias(new Date(), 14));
+  const pend = {};   // tema_id -> Set(trabajador_id)
+  st.cap.sesiones.filter(s => s.estado === 'realizada').forEach(s => capAsisDe(s.id).filter(a => !a.asistio).forEach(a => {
+    const ya = st.cap.sesiones.some(s2 => s2.tema_id === s.tema_id && capAsisDe(s2.id).some(a2 => a2.trabajador_id === a.trabajador_id && a2.asistio));
+    const w = st.trab.find(x => x.id === a.trabajador_id);
+    if (!ya && w?.activo) (pend[s.tema_id] = pend[s.tema_id] || new Set()).add(a.trabajador_id);
+  }));
+  const temas = Object.keys(pend).map(Number);
+  if (!temas.length) { $('cap-c').innerHTML = '<p class="cod">✓ Nadie tiene temas pendientes. Aquí aparecen quienes faltaron a una sesión (marcados sin asistencia) y todavía no la recuperaron.</p>'; return; }
+  $('cap-c').innerHTML = '<div class="cargando">Buscando fechas en el horario…</div>';
+  let hor = {}; try { hor = await horarioRango(hoy, hasta); } catch (e) {}
+  const dias = []; for (let d = masDias(new Date(), 1); iso(d) <= hasta; d = masDias(d, 1)) dias.push(iso(d));
+  const DS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  $('cap-c').innerHTML = `<p class="ayuda">Para cada tema: quiénes faltaron y los días (próximas 2 semanas) en que más de ellos trabajan en el mismo turno.</p>` + temas.map(tid => {
+    const t = capTema(tid), gente = [...pend[tid]];
+    const opc = [];
+    dias.forEach(f => ['TM', 'TT'].forEach(tu => { const q = gente.filter(id => enTurno(hor[id + '|' + f], tu)); if (q.length) opc.push({ f, tu, q }); }));
+    opc.sort((a, b) => b.q.length - a.q.length || a.f.localeCompare(b.f));
+    return `<div class="bloque" style="background:var(--suave)"><b>${esc(t.titulo)}</b> <span class="cod">${esc(capCurso(t.curso_id).nombre || '')}</span>
+      <div style="margin:6px 0">Faltan: ${gente.map(id => `<span class="tag mal">${esc(st.trab.find(x => x.id === id)?.nombre_corto || id)}</span>`).join(' ')}</div>
+      ${opc.length ? `<table class="t"><tr><th>Fecha propuesta</th><th>Turno</th><th>Pueden asistir</th><th></th></tr>${opc.slice(0, 4).map(o => {
+        const d = deIso(o.f); return `<tr><td class="cod">${DS[d.getDay()]} ${fechaTxt(o.f)}</td><td><b>${o.tu}</b></td>
+          <td>${o.q.map(id => esc(st.trab.find(x => x.id === id)?.nombre_corto || '')).join(', ')} <span class="cod">(${o.q.length} de ${gente.length})</span></td>
+          <td class="n"><button class="btn peq" data-rec="${tid}|${o.f}|${o.tu}">Programar</button></td></tr>`; }).join('')}</table>`
+        : '<p class="cod">Sin turnos cargados en el horario para las próximas 2 semanas.</p>'}</div>`;
+  }).join('');
+  $('cap-c').onclick = e => { const b = e.target.closest('[data-rec]'); if (!b) return; const [tid, f, tu] = b.dataset.rec.split('|'); capNueva({ tema_id: Number(tid), fecha: f, turno: tu, es_recuperacion: true }); };
+}
+
+function capPuntaje() {
+  const filas = capGente().map(w => {
+    const A = st.cap.asis.filter(a => a.trabajador_id === w.id && st.cap.sesiones.some(s => s.id === a.sesion_id && s.estado === 'realizada'));
+    const asis = A.filter(a => a.asistio), con = asis.filter(a => a.aciertos != null);
+    const preg = con.reduce((x, a) => x + (st.cap.sesiones.find(s => s.id === a.sesion_id)?.preguntas || 0), 0);
+    const pts = con.reduce((x, a) => x + Number(a.aciertos), 0);
+    return { w, conv: A.length, asis: asis.length, pts, preg, temas: new Set(asis.map(a => st.cap.sesiones.find(s => s.id === a.sesion_id)?.tema_id)).size };
+  }).sort((a, b) => b.pts - a.pts || b.asis - a.asis);
+  $('cap-c').innerHTML = `<p class="ayuda">Puntos = suma de aciertos en los quizzes. Asistencia = sesiones a las que asistió de las que le tocaban.</p>
+    <div class="tablawrap"><table class="t"><tr><th>#</th><th>Trabajador</th><th class="n">Puntos</th><th class="n">% aciertos</th><th class="n">Asistencia</th><th class="n">Temas vistos</th></tr>
+    ${filas.map((f, i) => `<tr><td class="cod">${i + 1}</td><td><b>${esc(f.w.nombre_corto)}</b></td><td class="n"><b>${f.pts}</b></td>
+      <td class="n">${f.preg ? Math.round(f.pts / f.preg * 100) + '%' : '—'}</td>
+      <td class="n">${f.conv ? `${f.asis}/${f.conv} <span class="cod">(${Math.round(f.asis / f.conv * 100)}%)</span>` : '—'}</td>
+      <td class="n">${f.temas} / ${st.cap.temas.filter(t => t.activo).length}</td></tr>`).join('')}</table></div>`;
+}
+
+function capTemas() {
+  $('cap-c').innerHTML = `<p class="ayuda">Cuando un curso se completa, EmilIA lo vuelve a programar y puede sugerir temas nuevos (marcados ✨). Desactiva los que no quieras.</p>` +
+    st.cap.cursos.map(c => { const T = st.cap.temas.filter(t => t.curso_id === c.id);
+      return `<div class="bloque" style="background:var(--suave)"><div class="barra-acc"><b>${esc(c.nombre)}</b><span class="esp"></span><button class="btn gris peq" data-nt="${c.id}">+ Tema</button></div>
+        <table class="t">${T.map(t => { const n = new Set(st.cap.sesiones.filter(s => s.tema_id === t.id && s.estado === 'realizada').map(s => s.fecha)).size;
+          return `<tr><td class="cod">${t.orden}</td><td style="${t.activo ? '' : 'opacity:.5'}">${esc(t.titulo)}${t.propuesto_por === 'agente' ? ' <span class="tag az">✨ sugerido</span>' : ''}</td>
+            <td class="n cod">${n ? `dictado ${n} vez/veces` : 'sin dictar'}</td><td class="n"><button class="btn gris peq" data-act="${t.id}">${t.activo ? 'Desactivar' : 'Activar'}</button></td></tr>`; }).join('')}</table></div>`; }).join('');
+  $('cap-c').onclick = async e => {
+    const a = e.target.closest('[data-act]');
+    if (a) { const t = capTema(Number(a.dataset.act)); const r = await sb.from('cap_temas').update({ activo: !t.activo }).eq('id', t.id); if (r.error) return alert(capErr(r.error)); return tabCap(); }
+    const n = e.target.closest('[data-nt]');
+    if (n) { const tit = prompt('Nombre del tema nuevo:'); if (!tit || !tit.trim()) return; const cid = Number(n.dataset.nt);
+      const r = await sb.from('cap_temas').insert({ curso_id: cid, titulo: tit.trim(), orden: Math.max(0, ...st.cap.temas.filter(t => t.curso_id === cid).map(t => t.orden)) + 1 });
+      if (r.error) return alert(capErr(r.error)); tabCap(); }
+  };
+}
 
 // ===================== TRABAJADORES =====================
 const nombreCompleto = t => [t.nombres, t.apellidos].filter(Boolean).join(' ');
