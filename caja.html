@@ -920,7 +920,7 @@ function crearDemo() {
       bd.pedido_items.forEach(i => { if (i.pedido_id === p.id) i.pedido_id = d.id; }); p.estado = 'unido'; return { mesa: d.mesa, unida: true };
     },
     separar_cuenta: ({ p_pedido, p_items }) => {
-      const o = bd.pedidos.find(x => x.id === p_pedido), n = { ...o, id: id(), mesa: o.mesa + ' (separada)', creado_en: new Date().toISOString() }; bd.pedidos.push(n);
+      const o = bd.pedidos.find(x => x.id === p_pedido), n = { ...o, id: id(), mesa: o.mesa + ' · cuenta 1', creado_en: new Date().toISOString() }; bd.pedidos.push(n);
       p_items.forEach(({ producto_id, cantidad }) => vivos(o).filter(i => i.producto_id === producto_id).forEach(i => {
         const k = Math.min(cantidad, i.cantidad); if (k <= 0) return; cantidad = red(cantidad - k); i.cantidad = red(i.cantidad - k); bd.pedido_items.push({ ...i, id: id(), pedido_id: n.id, cantidad: k });
       }));
@@ -1530,8 +1530,9 @@ function dibujarCarrito() {
   $('t-total').textContent = S(t.total);
   $('t-igv').textContent = `Op. gravada ${S(t.gravada)} · IGV ${S(t.igv)}`;
   $('cobrar').disabled = !st.carrito.length;
-  $('enviar-mesa').disabled = !st.carrito.length || (st.ctx && ['cobrar','pedido'].includes(st.ctx.tipo));
-  $('enviar-mesa').textContent = st.ctx && st.ctx.tipo === 'agregar' ? `Enviar a ${st.ctx.pedido.mesa}` : 'Enviar a mesa';
+  const parte = !!(st.ctx && st.ctx.tipo === 'cobrar' && st.ctx.separar);   // cuenta separada: este botón imprime su precuenta
+  $('enviar-mesa').disabled = !st.carrito.length || (!parte && st.ctx && ['cobrar','pedido'].includes(st.ctx.tipo));
+  $('enviar-mesa').textContent = parte ? '🧾 Precuenta' : st.ctx && st.ctx.tipo === 'agregar' ? `Enviar a ${st.ctx.pedido.mesa}` : 'Enviar a mesa';
   $('ctx').classList.toggle('oculto', !st.ctx); pintarStock();
   if (st.ctx) $('ctx-txt').textContent = st.ctx.tipo === 'agregar' ? `Agregando productos a ${st.ctx.pedido.mesa}` : `Cobrando ${st.ctx.pedido.mesa}`;
   $('t-carrito').textContent = st.ctx && st.ctx.tipo === 'cobrar' ? (st.ctx.separar ? `✂️ Parte de ${st.ctx.pedido.mesa}` : `Cuenta de ${st.ctx.pedido.mesa}`) : 'Venta actual';
@@ -1827,7 +1828,7 @@ $('p-confirmar').onclick = async () => {
   if (st.ctx && st.ctx.tipo === 'cobrar' && st.ctx.separar && !st.ctx.cobroId) {
     const porProd = {}; st.carrito.forEach(l => porProd[l.producto_id] = r2((porProd[l.producto_id] || 0) + Number(l.cantidad)));
     const { data: nid, error } = await sb.rpc('separar_cuenta', { p_pedido: st.ctx.pedido.id, p_items: Object.entries(porProd).map(([producto_id, cantidad]) => ({ producto_id: Number(producto_id), cantidad })) });
-    if (error) { msg('p-error', /separar_cuenta/.test(error.message) ? 'Falta correr 77_cuentas_separadas.sql en Supabase.' : errorTexto(error)); $('p-confirmar').textContent = 'Confirmar venta'; $('p-confirmar').disabled = false; return; }
+    if (error) { msg('p-error', /separar_cuenta|una_cuenta_por_mesa/.test(error.message) ? 'Falta correr 109_cobrar_cuentas_separadas.sql en Supabase.' : errorTexto(error)); $('p-confirmar').textContent = 'Confirmar venta'; $('p-confirmar').disabled = false; return; }
     st.ctx.cobroId = nid;
   }
   const payload = {
@@ -2050,7 +2051,7 @@ $('sep-ok').onclick = () => {
   if (!navigator.onLine) return msg('sep-error', 'Para separar cuentas se necesita internet.');
   const all = r2(sep.grupos.reduce((a, x) => a + x.hay * x.precio_unit, 0)), tot = r2(el.reduce((a, x) => a + x.elegir * x.precio_unit, 0));
   st.carrito = el.map(x => ({ producto_id: x.producto_id, nombre: x.nombre, precio_unit: x.precio_unit, cantidad: x.elegir, afecto_igv: x.afecto_igv, area: x.area, nota: null, unidad: x.unidad, bloq: true }));
-  st.ctx = { tipo: 'cobrar', pedido: { id: sep.m.id, mesa: sep.m.mesa }, separar: true, resto: r2(all - tot) };
+  st.ctx = { tipo: 'cobrar', pedido: { id: sep.m.id, mesa: sep.m.mesa, mozo: sep.m.mozo }, separar: true, resto: r2(all - tot) };
   $('m-sep').classList.add('oculto'); dibujarCarrito();
 };
 
@@ -2268,6 +2269,10 @@ async function elegirMesaCaja(titulo, actualId, alElegir) {
 $('em-plano').onclick = e => { const t = e.target.closest('[data-pick]'); if (!t || t.classList.contains('actual')) return; $('m-elegir').classList.add('oculto'); emCallback && emCallback(t.dataset.pick); };
 $('em-cancelar').onclick = () => $('m-elegir').classList.add('oculto');
 $('enviar-mesa').onclick = async () => {
+  if (st.ctx && st.ctx.tipo === 'cobrar' && st.ctx.separar) {
+    armarPrecuenta({ mesa: `${st.ctx.pedido.mesa} · Cuenta separada`, mozo: st.ctx.pedido.mozo }, lineasCobro().map(l => ({ cantidad: l.cantidad, precio_unit: l.precio_unit, productos: { nombre: l.nombre } })));
+    return window.print();
+  }
   msg('v-error');
   if (!navigator.onLine) return msg('v-error', 'Enviar a mesa necesita internet (la cocina lo recibe en línea).');
   msg('mm-error'); $('mm-mesa').value = st.ctx && st.ctx.tipo === 'agregar' ? st.ctx.pedido.mesa : ''; $('mm-obs').value = '';
