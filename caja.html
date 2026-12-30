@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kadima Caja</title>
+<script>if (new URLSearchParams(location.search).has('demo')) document.documentElement.classList.add('es-demo');</script>
 <meta name="theme-color" content="#8B0000">
 <link rel="manifest" href="pos-manifest.webmanifest">
 <link rel="icon" href="pos-icon-192.png">
@@ -237,10 +238,8 @@ body.demo{padding-top:42px;box-sizing:border-box}
 body.demo #barra-demo{display:flex;position:fixed;top:0;left:0;right:0;height:42px;z-index:70;align-items:center;justify-content:center;gap:10px;padding:0 10px;background:#ffd54a;color:#3b2a00;font-size:14px;border-bottom:2px solid #b26a00}
 #barra-demo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #barra-demo button{border:1px solid #3b2a00;background:#fff;color:#3b2a00;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
-body.demo .b-demo{display:none}
+body.demo .b-demo,body.demo #b-web,.es-demo #v-login{display:none!important}
 body.demo .modal{top:42px}
-body.demo .alerta-web{top:56px}
-@media (max-width:900px){body.demo .alerta-web{position:static;margin:14px auto}}
 @media (min-width:901px){body.demo .pos,body.demo .izq,body.demo .der{height:calc(100vh - 42px)}}
 @media print{
   /* papel de 80 mm: se imprime SOLO el ticket (el resto de la pantalla no ocupa espacio, así no sale largo ni de costado) */
@@ -814,7 +813,6 @@ function crearDemo() {
   const CLAVE = 'kadima_demo_bd', copia = x => JSON.parse(JSON.stringify(x)), red = n => Math.round(n * 100) / 100;
   let bd = null; try { bd = JSON.parse(sessionStorage.getItem(CLAVE)); } catch (e) {}
   const nueva = !bd;
-  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
   if (nueva) bd = { seq: 900000000, turnos_caja: [], ventas: [], pedidos: [], pedido_items: [], caja_egresos: [], venta_descuentos: [], pedidos_web: [],
     clientes: [{ num_doc: '00000001', nombre: 'CLIENTE DE PRUEBA' }, { num_doc: '20000000001', nombre: 'EMPRESA DE PRUEBA S.A.C.' }], crm_clientes: [], gift_cards: [] };
   const grabar = () => { try { const { productos, categorias, canales, mesas, ...lo } = bd; sessionStorage.setItem(CLAVE, JSON.stringify(lo)); } catch (e) {} };
@@ -839,7 +837,7 @@ function crearDemo() {
       .map(([nombre, precio, cat, area], i) => ({ id: i + 1, codigo: 'DEMO-' + (i + 1), nombre, precio_venta: precio, precio_libre: false, unidad_medida: 'Unidad', tipo_item: 'Producto terminado', afecto_igv: true, categoria_id: cat, area_preparacion: area || null, favorito: i % 2 === 0, pan_por_monto: false, vendible: true, activo: true }));
     return { productos: p, categorias: c, canales: [], mesas: [], stock_actual: p.map(x => ({ producto_id: x.id, almacen_id: 1, cantidad: 30 })) };
   };
-  async function catalogo() {
+  async function leerReal() {
     let cat = null;
     try {
       const real = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: soloLeer } });
@@ -857,20 +855,18 @@ function crearDemo() {
         }
       }
     } catch (e) {}
-    cat = cat || ejemplo();
+    return cat;
+  }
+  async function catalogo() {
+    // si el catálogo real no responde en 6 segundos, se practica con productos de ejemplo
+    const cat = await Promise.race([leerReal(), new Promise(r => setTimeout(r, 6000, null))]) || ejemplo();
     [['Tienda', 90001], ['Pedidos', 90002], ['E-commerce', 90003]].forEach(([nombre, i]) => { if (!cat.canales.some(c => c.nombre === nombre)) cat.canales.push({ id: i, nombre }); });
     if (!cat.mesas.length) cat.mesas = [1, 2, 3, 4, 5, 6].map(n => ({ id: n, nombre: 'Mesa ' + n, zona: 'Salón', sede_id: 1, activo: true, orden: n }));
     [['SV-900', 90900, 'Pedido'], ['SV-901', 90901, 'Delivery']].forEach(([codigo, i, nombre]) => { if (!cat.productos.some(p => p.codigo === codigo)) cat.productos.push({ id: i, codigo, nombre, afecto_igv: true, vendible: false, activo: true }); });
     // lo que se vende en la práctica baja el stock solo aquí
     if (bd.stock_actual) cat.stock_actual = bd.stock_actual;
     Object.assign(bd, cat);
-    // un pedido web de ejemplo, para practicar validar pago → boleta → entregar
-    if (nueva) {
-      const ps = bd.productos.filter(p => p.vendible && !p.precio_libre && Number(p.precio_venta) > 0 && !/kilo|litro/i.test(p.unidad_medida || '')).slice(0, 2);
-      const its = ps.map(p => ({ id: id(), producto_id: p.id, nombre: p.nombre, cantidad: 2, precio: Number(p.precio_venta) }));
-      bd.pedidos_web.push({ id: id(), codigo: 'W-DEMO1', estado: 'por_validar', para_hoy: true, fecha_entrega: hoy, hora_entrega: '18:00', tipo_entrega: 'recojo', cliente_nombre: 'Cliente de prueba', cliente_telefono: '900000000',
-        total_productos: red(its.reduce((a, i) => a + i.cantidad * i.precio, 0)), delivery_incluido: false, yape_operacion: '12345678', yape_captura: 'demo', creado_en: new Date().toISOString(), pedidos_web_items: its });
-    }
+    bd.pedidos_web = [];   // por ahora la demo no incluye pedidos web
     grabar();
   }
   let listo = null; const preparar = () => (listo || (listo = catalogo())).then(() => new Promise(r => setTimeout(r, 60)));   // pequeña espera, como la del servidor real
@@ -1072,6 +1068,7 @@ $('f-login').addEventListener('submit', async ev => {
 });
 
 async function iniciar() {
+  if (DEMO) pedirPin();   // en la demo se entra directo al PIN; lo demás carga por detrás
   const { data } = await sb.auth.getSession();
   if (!data.session) return vista('v-login');
   const dispId = DEMO ? 1 : leer('dispositivo');
@@ -1081,7 +1078,7 @@ async function iniciar() {
     await cargarCajaYCanal();
     conCopia('usuarios', () => sb.from('usuarios').select('id,nombre,rol,pin').eq('activo', true)).catch(() => {});
   } catch (e) { return configurarEquipo(); }
-  pedirPin();
+  if (!DEMO) pedirPin();
 }
 
 // ===== 2. EQUIPO =====
@@ -1125,6 +1122,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Backspace') { pin = pin.slice(0, -1); dibujarPin(); }
 });
 async function validarPin() {
+  if (DEMO) { msg('pin-error', 'Cargando…'); await st.demoLista; msg('pin-error'); pin = pin.slice(0, 4); }
   let usuarios;
   try { usuarios = await conCopia('usuarios', () => sb.from('usuarios').select('id,nombre,rol,pin').eq('activo', true)); }
   catch (e) { msg('pin-error', errorTexto(e)); pin = ''; return dibujarPin(); }
@@ -2962,7 +2960,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 if (DEMO) { document.body.classList.add('demo'); document.title = 'DEMO · Kadima Caja'; $('pin-salir').textContent = 'Salir de la demo'; if (DEMO_SOLO) { $('pin-salir').remove(); $('demo-salir').remove(); } }
-iniciar();
+st.demoLista = iniciar();
 </script>
 </body>
 </html>
