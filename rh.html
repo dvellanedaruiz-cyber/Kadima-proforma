@@ -1088,16 +1088,20 @@ async function pdfHorario(desde, hasta, ids) {
   doc.text('Horario Kadima', M, 14);
   doc.setFontSize(12.5); doc.setTextColor(60, 60, 60);
   doc.text(desde === hasta ? fTxt(desde) : `Del ${fTxt(desde)} al ${fTxt(hasta)}`, W - M, 14, { align: 'right' });
-  // leyenda (a todo el ancho)
-  const ly = 18, lh = 9;
-  doc.setFillColor(243, 243, 243); doc.roundedRect(M, ly, W - 2 * M, lh, 2, 2, 'F');
-  doc.setFontSize(9.5);
-  const items = usados.map(t => `${t.codigo} · ${t.nombre}${t.hora_inicio ? ' ' + hora(t.hora_inicio) + '-' + hora(t.hora_fin) : ''}`);
-  const anchoL = (W - 2 * M) / Math.max(items.length, 1);
-  usados.forEach((t, i) => {
-    const lx = M + i * anchoL + 4;
-    doc.setFillColor(...pastel(t.color)); doc.setDrawColor(...oscuro(t.color)); doc.setLineWidth(.2); doc.roundedRect(lx, ly + 2.5, 4.5, 4.5, .8, .8, 'FD');
-    doc.setFont('helvetica', 'bold'); doc.setTextColor(40, 40, 40); doc.text(items[i], lx + 6.5, ly + 6);
+  // leyenda: solo "TM: Turno mañana" sobre el color de cada turno
+  const ly = 19, lh = 8, sep = 4, margen = 4;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+  const items = usados.map(t => {
+    const txt = `${t.codigo}: ${/^(mañana|tarde|noche)$/i.test(t.nombre.trim()) ? 'Turno ' + t.nombre.trim().toLowerCase() : t.nombre}`;
+    return { t, txt, w: doc.getTextWidth(txt) + 2 * margen };
+  });
+  const esc1 = Math.min(1, (W - 2 * M) / (items.reduce((s, x) => s + x.w + sep, 0) - sep));   // si son muchos turnos, se achica para que entren
+  let lx = M;
+  doc.setFontSize(12 * esc1);
+  items.forEach(({ t, txt, w }) => {
+    doc.setFillColor(...pastel(t.color)); doc.roundedRect(lx, ly, w * esc1, lh, 1, 1, 'F');
+    doc.setTextColor(...oscuro(t.color)); doc.text(txt, lx + w * esc1 / 2, ly + lh / 2 + 1.5 * esc1, { align: 'center' });
+    lx += (w + sep) * esc1;
   });
   // tabla: ocupa todo el resto de la hoja, sea 1 día o varios meses
   const nc = fechas.length, colN = 36, x0 = M, top = ly + lh + 3, pie = 8;
