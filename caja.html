@@ -240,6 +240,7 @@ body.demo #barra-demo{display:flex;position:fixed;top:0;left:0;right:0;height:42
 body.demo .b-demo{display:none}
 body.demo .modal{top:42px}
 body.demo .alerta-web{top:56px}
+@media (max-width:900px){body.demo .alerta-web{position:static;margin:14px auto}}
 @media (min-width:901px){body.demo .pos,body.demo .izq,body.demo .der{height:calc(100vh - 42px)}}
 @media print{
   /* papel de 80 mm: se imprime SOLO el ticket (el resto de la pantalla no ocupa espacio, así no sale largo ni de costado) */
@@ -277,7 +278,7 @@ body.demo .alerta-web{top:56px}
 </head>
 <body>
 
-<div id="barra-demo"><span>🎓 <b>MODO DEMO</b> · Nada de lo que hagas aquí es real</span><button onclick="reiniciarDemo()">Empezar de cero</button><button onclick="salirDemo()">Salir de la demo</button></div>
+<div id="barra-demo"><span>🎓 <b>MODO DEMO</b> · Nada de lo que hagas aquí es real</span><button onclick="reiniciarDemo()">Empezar de cero</button><button id="demo-salir" onclick="salirDemo()">Salir de la demo</button></div>
 
 <!-- 1. LOGIN -->
 <section id="v-login" class="centro">
@@ -806,6 +807,7 @@ const VERSION = 'v5 · anulaciones';
 // Del sistema real solo se LEE el catálogo (productos, precios, stock y mesas); cualquier otra llamada está bloqueada.
 // =====================================================================
 const DEMO = new URLSearchParams(location.search).has('demo');
+const DEMO_SOLO = new URLSearchParams(location.search).get('demo') === 'solo';   // kadima.pe/demo: sin botones hacia la caja real
 const PIN_DEMO = { cajera: '1234', admin: '0000' };
 const MARCA_DEMO = DEMO ? '<div class="c"><b>*** DEMO · SIN VALOR ***</b><br>Ticket de práctica</div><hr>' : '';
 function crearDemo() {
@@ -990,7 +992,7 @@ function crearDemo() {
   };
 }
 function entrarDemo() { location.href = location.pathname + '?demo=1'; }
-function salirDemo() { location.href = location.pathname; }
+function salirDemo() { if (!DEMO_SOLO) location.href = location.pathname; }
 function reiniciarDemo() {
   if (!confirm('¿Borrar todo lo practicado y empezar la demo de cero?')) return;
   Object.keys(sessionStorage).filter(k => k.startsWith('kadima_demo_')).forEach(k => sessionStorage.removeItem(k)); location.reload();
@@ -2464,6 +2466,7 @@ function armarPrecuenta(m, items) {
 
 // ===== VENTAS DEL TURNO Y ANULACIÓN =====
 const NOMBRE_SUNAT = { no_aplica:'interna', pendiente:'SUNAT pendiente', aceptado:'SUNAT aceptado', rechazado:'SUNAT rechazado', anulado:'SUNAT anulado' };
+if (DEMO) Object.assign(NOMBRE_SUNAT, { pendiente: 'Demo: no va a SUNAT', aceptado: 'Demo: no va a SUNAT', anulado: 'Demo: no va a SUNAT' });
 $('b-ventas').onclick = abrirVentas;
 // ===== EGRESOS DE CAJA =====
 const cerrarEgreso = () => $('m-egreso').classList.add('oculto');
@@ -2958,7 +2961,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('pos-sw.js').catch(() => {});
 }
 
-if (DEMO) { document.body.classList.add('demo'); document.title = 'DEMO · Kadima Caja'; $('pin-salir').textContent = 'Salir de la demo'; }
+if (DEMO) { document.body.classList.add('demo'); document.title = 'DEMO · Kadima Caja'; $('pin-salir').textContent = 'Salir de la demo'; if (DEMO_SOLO) { $('pin-salir').remove(); $('demo-salir').remove(); } }
 iniciar();
 </script>
 </body>
