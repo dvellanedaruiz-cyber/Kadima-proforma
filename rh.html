@@ -1034,41 +1034,47 @@ function pintarHor0() {
   $('main').querySelectorAll('[data-gt]').forEach(b => b.onclick = () => guardarTurno(b.dataset.gt));
   $('nt-ok').onclick = nuevoTurno;
 }
-// ===== Imprimir horario en PDF (rango de fechas, por área, colores por tipo de turno) =====
+// ===== Imprimir horario en PDF (rango de fechas, trabajadores elegidos, colores por tipo de turno) =====
 function cargarJsPDF() {
   if (window.jspdf) return Promise.resolve();
   return new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo cargar el generador de PDF. Revisa tu internet.')); document.head.appendChild(sc); });
 }
+// lista corrida de trabajadores, en el orden de las áreas pero sin separarlas
+const ordenArea = ts => { const n = t => { const i = AREAS.findIndex(([k]) => k === t.area); return i < 0 ? AREAS.length : i; }; return [...ts].sort((a, b) => n(a) - n(b)); };
 function abrirImprimirHor(desde, hasta) {
-  const marc = ['tienda', 'cocina'];
+  // quién sale en el PDF: se recuerda la última elección; la primera vez, tienda y cocina
+  let elec = {}; try { elec = JSON.parse(leer('pdf_trab') || '{}') || {}; } catch (e) {}
+  const lista = ordenArea(st.trab.filter(t => t.activo));
+  const sale = t => t.id in elec ? !!elec[t.id] : ['tienda', 'cocina'].includes(t.area);
   abrirModal(`
     <div class="cab"><h3>🖨️ Imprimir horario</h3><button class="cerrar" id="ip-x">×</button></div>
-    <p class="ayuda">Elige las fechas y las áreas. Se descarga un PDF horizontal (A4) en una sola hoja, ocupándola completa, con los colores de cada turno.</p>
+    <p class="ayuda">Elige las fechas y marca quiénes salen. Se descarga un PDF horizontal (A4) en una sola hoja, ocupándola completa, con los colores de cada turno.</p>
     <div class="form">
       <label>Desde <input id="ip-d" type="date" value="${desde}"></label>
       <label>Hasta <input id="ip-h" type="date" value="${hasta}"></label>
-      <label class="d2">Áreas<span style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">${AREAS.map(([k, n]) => `<span style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" value="${k}" class="ip-a" style="width:auto" ${marc.includes(k) ? 'checked' : ''}>${n}</span>`).join('')}</span></label>
+      <div class="d4" style="font-size:12px;color:var(--muted)">Trabajadores que salen en el PDF<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:8px">${lista.map(t => `<label style="flex-direction:row;gap:6px;align-items:center;font-size:14px;color:var(--txt);cursor:pointer"><input type="checkbox" value="${esc(t.id)}" class="ip-t" style="width:auto" ${sale(t) ? 'checked' : ''}>${esc(t.nombre_corto)}</label>`).join('')}</div></div>
     </div>
     <div class="error" id="ip-err"></div>
     <div class="pie"><span class="esp"></span><button class="btn sec" id="ip-no">Cancelar</button><button class="btn" id="ip-ok">⬇ Descargar PDF</button></div>`);
   $('ip-x').onclick = $('ip-no').onclick = cerrarModal;
   $('ip-ok').onclick = async () => {
-    const d = $('ip-d').value, h = $('ip-h').value, areas = [...document.querySelectorAll('.ip-a:checked')].map(x => x.value);
+    const d = $('ip-d').value, h = $('ip-h').value, casillas = [...document.querySelectorAll('.ip-t')], ids = casillas.filter(x => x.checked).map(x => x.value);
     if (!d || !h) return $('ip-err').textContent = 'Elige las dos fechas.';
     if (h < d) return $('ip-err').textContent = 'La fecha "Hasta" no puede ser antes de "Desde".';
-    if (!areas.length) return $('ip-err').textContent = 'Marca al menos un área.';
+    if (!ids.length) return $('ip-err').textContent = 'Marca al menos un trabajador.';
+    guardar('pdf_trab', JSON.stringify(Object.fromEntries(casillas.map(x => [x.value, x.checked ? 1 : 0]))));
     const b = $('ip-ok'); b.disabled = true; b.textContent = 'Generando…';
-    try { await pdfHorario(d, h, areas); cerrarModal(); toast('✓ PDF descargado'); }
+    try { await pdfHorario(d, h, ids); cerrarModal(); toast('✓ PDF descargado'); }
     catch (e) { $('ip-err').textContent = errTxt(e); b.disabled = false; b.textContent = '⬇ Descargar PDF'; }
   };
 }
-async function pdfHorario(desde, hasta, areas) {
+async function pdfHorario(desde, hasta, ids) {
   await cargarJsPDF();
   const { data, error } = await sb.from('horario_dias').select('trabajador_id,fecha,turno').gte('fecha', desde).lte('fecha', hasta);
   if (error) throw error;
   const dias = {}; (data || []).forEach(x => dias[x.trabajador_id + '|' + x.fecha] = x.turno);
-  const trabs = st.trab.filter(t => t.activo && areas.includes(t.area) && (!t.fecha_ingreso || t.fecha_ingreso <= hasta));
-  if (!trabs.length) throw new Error('No hay trabajadores activos en esas áreas.');
+  const trabs = ordenArea(st.trab.filter(t => t.activo && ids.includes(String(t.id)) && (!t.fecha_ingreso || t.fecha_ingreso <= hasta)));
+  if (!trabs.length) throw new Error('Los trabajadores marcados aún no ingresaban en esas fechas.');
   const fechas = []; for (let f = deIso(desde); iso(f) <= hasta; f = masDias(f, 1)) fechas.push(iso(f));
   const rgb = c => { const m = String(c || '#888888').replace('#', ''); const x = m.length === 3 ? m.split('').map(y => y + y).join('') : m; return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16) || 0); };
   const pastel = c => rgb(c).map(v => Math.round(v + (255 - v) * .62));   // color del turno, más claro para imprimir
@@ -1096,10 +1102,8 @@ async function pdfHorario(desde, hasta, areas) {
   // tabla: ocupa todo el resto de la hoja, sea 1 día o varios meses
   const nc = fechas.length, colN = 36, x0 = M, top = ly + lh + 3, pie = 8;
   const cw = (W - 2 * M - colN) / nc;
-  const grupos = AREAS.filter(([k]) => areas.includes(k)).map(([k, n]) => [n, trabs.filter(t => t.area === k)]).filter(g => g[1].length);
   const cabH = Math.min(14, Math.max(9, cw * 1.2));
-  const gh = 6.5;   // alto del título de área
-  const rh = (H - top - cabH - pie - grupos.length * gh) / trabs.length;
+  const rh = (H - top - cabH - pie) / trabs.length;
   const fs = Math.max(4.5, Math.min(16, cw * 1.25, rh * 1.6));   // tamaño de letra de las casillas
   const varios = fechas[0].slice(0, 7) !== fechas[nc - 1].slice(0, 7);
   fechas.forEach((f, i) => {
@@ -1112,24 +1116,19 @@ async function pdfHorario(desde, hasta, areas) {
     else if (varios && cw <= 14 && (i === 0 || d.getDate() === 1)) { doc.setTextColor(...VINO); doc.text(MESES[d.getMonth()].slice(0, 3), cx, top + cabH * .95, { align: 'center' }); }
   });
   let y = top + cabH;
-  grupos.forEach(([n, ts]) => {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...VINO);
-    doc.text(n.toUpperCase(), x0, y + gh * .72); doc.setDrawColor(...VINO); doc.setLineWidth(.35); doc.line(x0, y + gh - .3, W - M, y + gh - .3);
-    y += gh;
-    ts.forEach(t => {
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.max(7, Math.min(13, rh * 1.4))); doc.setTextColor(30, 30, 30);
-      doc.text(String(t.nombre_corto || ''), x0 + 1, y + rh / 2 + 1.3);
-      const pad = Math.min(.8, cw * .08, rh * .08);
-      fechas.forEach((f, i) => {
-        const cx = x0 + colN + i * cw, c = dias[t.id + '|' + f], tu = c && turnoDe(c), col = tu ? tu.color : '#999999';
-        if (c) {
-          doc.setFillColor(...pastel(col)); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'F');
-          doc.setFontSize(fs); doc.setTextColor(...oscuro(col));
-          doc.text(String(c), cx + cw / 2, y + rh / 2 + fs * .12, { align: 'center' });
-        } else { doc.setDrawColor(225, 225, 225); doc.setLineWidth(.2); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'S'); }
-      });
-      y += rh;
+  trabs.forEach(t => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(Math.max(7, Math.min(13, rh * 1.4))); doc.setTextColor(30, 30, 30);
+    doc.text(String(t.nombre_corto || ''), x0 + 1, y + rh / 2 + 1.3);
+    const pad = Math.min(.8, cw * .08, rh * .08);
+    fechas.forEach((f, i) => {
+      const cx = x0 + colN + i * cw, c = dias[t.id + '|' + f], tu = c && turnoDe(c), col = tu ? tu.color : '#999999';
+      if (c) {
+        doc.setFillColor(...pastel(col)); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'F');
+        doc.setFontSize(fs); doc.setTextColor(...oscuro(col));
+        doc.text(String(c), cx + cw / 2, y + rh / 2 + fs * .12, { align: 'center' });
+      } else { doc.setDrawColor(225, 225, 225); doc.setLineWidth(.2); doc.roundedRect(cx + pad, y + pad, cw - 2 * pad, rh - 2 * pad, 1, 1, 'S'); }
     });
+    y += rh;
   });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(150, 150, 150);
   doc.text(`Generado el ${new Date().toLocaleString('es-PE')}`, M, H - 3.5);
