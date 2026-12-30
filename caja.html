@@ -231,6 +231,16 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
 
 /* Ticket 80 mm */
 #ticket{display:none}
+/* ===== Modo demo ===== */
+#barra-demo{display:none}
+body.demo{padding-top:42px;box-sizing:border-box}
+body.demo #barra-demo{display:flex;position:fixed;top:0;left:0;right:0;height:42px;z-index:70;align-items:center;justify-content:center;gap:10px;padding:0 10px;background:#ffd54a;color:#3b2a00;font-size:14px;border-bottom:2px solid #b26a00}
+#barra-demo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#barra-demo button{border:1px solid #3b2a00;background:#fff;color:#3b2a00;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+body.demo .b-demo{display:none}
+body.demo .modal{top:42px}
+body.demo .alerta-web{top:56px}
+@media (min-width:901px){body.demo .pos,body.demo .izq,body.demo .der{height:calc(100vh - 42px)}}
 @media print{
   /* papel de 80 mm: se imprime SOLO el ticket (el resto de la pantalla no ocupa espacio, así no sale largo ni de costado) */
   @page{size:80mm auto;margin:0}
@@ -267,6 +277,8 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
 </head>
 <body>
 
+<div id="barra-demo"><span>🎓 <b>MODO DEMO</b> · Nada de lo que hagas aquí es real</span><button onclick="reiniciarDemo()">Empezar de cero</button><button onclick="salirDemo()">Salir de la demo</button></div>
+
 <!-- 1. LOGIN -->
 <section id="v-login" class="centro">
   <form class="tarjeta" id="f-login">
@@ -276,6 +288,7 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
     <div class="campo"><label>Contraseña</label><input id="l-pass" type="password" autocomplete="current-password" required></div>
     <button class="btn" style="width:100%">Ingresar</button>
     <div class="error" id="l-error"></div>
+    <div style="text-align:center;margin-top:10px"><button type="button" class="btn-sec b-demo" onclick="entrarDemo()">🎓 Modo demo (practicar)</button></div>
   </form>
 </section>
 
@@ -299,6 +312,7 @@ input:focus,select:focus{outline:2px solid var(--rojo);outline-offset:-1px}
     <div class="teclado" id="teclado"></div>
     <div class="error" id="pin-error" style="text-align:center"></div>
     <div style="text-align:center;margin-top:10px"><button class="btn-link" id="pin-salir">Cerrar sesión del equipo</button></div>
+    <div style="text-align:center;margin-top:12px"><button class="btn-sec b-demo" onclick="entrarDemo()">🎓 Modo demo (practicar)</button></div>
   </div>
 </section>
 
@@ -787,12 +801,209 @@ const SUPABASE_KEY = 'sb_publishable_mQOvV92En3KhDElmhStMSQ_TI04BdOK';
 const EMPRESA = { nombre:'Kadima Pastelería & Panadería', razon:'INVERSIONES LA SONESTA S.A.C.', ruc:'20535962236', dir:'San Juan de Lurigancho, Lima' };
 const VERSION = 'v5 · anulaciones';
 
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// =====================================================================
+// MODO DEMO (kadima.pe/caja?demo=1): para practicar. Todo vive en la memoria de esta pestaña.
+// Del sistema real solo se LEE el catálogo (productos, precios, stock y mesas); cualquier otra llamada está bloqueada.
+// =====================================================================
+const DEMO = new URLSearchParams(location.search).has('demo');
+const PIN_DEMO = { cajera: '1234', admin: '0000' };
+const MARCA_DEMO = DEMO ? '<div class="c"><b>*** DEMO · SIN VALOR ***</b><br>Ticket de práctica</div><hr>' : '';
+function crearDemo() {
+  const CLAVE = 'kadima_demo_bd', copia = x => JSON.parse(JSON.stringify(x)), red = n => Math.round(n * 100) / 100;
+  let bd = null; try { bd = JSON.parse(sessionStorage.getItem(CLAVE)); } catch (e) {}
+  const nueva = !bd;
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  if (nueva) bd = { seq: 900000000, turnos_caja: [], ventas: [], pedidos: [], pedido_items: [], caja_egresos: [], venta_descuentos: [], pedidos_web: [],
+    clientes: [{ num_doc: '00000001', nombre: 'CLIENTE DE PRUEBA' }, { num_doc: '20000000001', nombre: 'EMPRESA DE PRUEBA S.A.C.' }], crm_clientes: [], gift_cards: [] };
+  const grabar = () => { try { const { productos, categorias, canales, mesas, ...lo } = bd; sessionStorage.setItem(CLAVE, JSON.stringify(lo)); } catch (e) {} };
+  const id = () => ++bd.seq;
+  Object.assign(bd, {
+    dispositivos: [{ id: 1, nombre: 'Caja DEMO', rol: 'caja', sede_id: 1, activo: true, serie_boleta: 'BDEMO', serie_factura: 'FDEMO', serie_nota_venta: 'NDEMO' }],
+    cajas: [{ id: 1, nombre: 'Caja DEMO', sede_id: 1, tipo: 'fisica', activo: true }],
+    usuarios: [{ id: 1, nombre: 'Cajera demo', rol: 'caja', pin: PIN_DEMO.cajera, activo: true }, { id: 2, nombre: 'Administrador demo', rol: 'admin', pin: PIN_DEMO.admin, activo: true }, { id: 3, nombre: 'Mozo demo', rol: 'mozo', pin: '-', activo: true }],
+    almacenes: [{ id: 1, sede_id: 1, tipo: 'venta', activo: true }],
+  });
+
+  // ----- lectura del catálogo real: este cliente no puede escribir nada (solo deja pasar GET y la renovación de la sesión) -----
+  const soloLeer = (url, op = {}) => {
+    const u = new URL(typeof url === 'string' ? url : url.url), m = (op.method || 'GET').toUpperCase();
+    const ok = (m === 'GET' && /^\/rest\/v1\/(productos|categorias|canales|mesas|almacenes|stock_actual)$/.test(u.pathname)) || (m === 'POST' && u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'refresh_token');
+    return ok ? fetch(url, op) : Promise.reject(new Error('Bloqueado en modo demo'));
+  };
+  const ejemplo = () => {
+    const c = ['Panes', 'Tortas', 'Postres', 'Bebidas', 'Platos'].map((n, i) => ({ id: i + 1, nombre: n, categoria_principal: n }));
+    const p = [['Pan francés', .4, 1], ['Pan ciabatta', .5, 1], ['Torta de chocolate (porción)', 9, 2], ['Torta tres leches (porción)', 10, 2], ['Torta entera de chocolate', 75, 2], ['Alfajor', 3.5, 3], ['Cheesecake de fresa', 11, 3], ['Empanada de carne', 6, 3],
+      ['Café americano', 6, 4, 'cocina'], ['Jugo de papaya', 9, 4, 'cocina'], ['Gaseosa 500 ml', 4, 4], ['Sándwich de pollo', 13, 5, 'cocina'], ['Sándwich mixto', 10, 5, 'cocina']]
+      .map(([nombre, precio, cat, area], i) => ({ id: i + 1, codigo: 'DEMO-' + (i + 1), nombre, precio_venta: precio, precio_libre: false, unidad_medida: 'Unidad', tipo_item: 'Producto terminado', afecto_igv: true, categoria_id: cat, area_preparacion: area || null, favorito: i % 2 === 0, pan_por_monto: false, vendible: true, activo: true }));
+    return { productos: p, categorias: c, canales: [], mesas: [], stock_actual: p.map(x => ({ producto_id: x.id, almacen_id: 1, cantidad: 30 })) };
+  };
+  async function catalogo() {
+    let cat = null;
+    try {
+      const real = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: soloLeer } });
+      const { data } = await real.auth.getSession();
+      if (data.session) {
+        const q = (t, f) => f(real.from(t).select('*')).then(r => r.error ? [] : r.data || []);
+        const [productos, categorias, canales, almacenes] = await Promise.all([
+          q('productos', x => x.eq('vendible', true).eq('activo', true).order('nombre')), q('categorias', x => x.order('nombre')), q('canales', x => x.order('id')), q('almacenes', x => x.eq('tipo', 'venta').eq('activo', true).order('id'))]);
+        if (productos.length) {
+          const sede = almacenes[0] && almacenes[0].sede_id, conceptos = await q('productos', x => x.in('codigo', ['SV-900', 'SV-901']));
+          const [mesas, stock] = await Promise.all([sede ? q('mesas', x => x.eq('sede_id', sede).eq('activo', true)) : [], sede ? q('stock_actual', x => x.in('almacen_id', almacenes.filter(a => a.sede_id === sede).map(a => a.id))) : []]);
+          conceptos.forEach(c => { if (!productos.some(p => p.id === c.id)) productos.push({ ...c, vendible: false }); });
+          const campos = ['id', 'codigo', 'nombre', 'precio_venta', 'precio_libre', 'unidad_medida', 'tipo_item', 'afecto_igv', 'categoria_id', 'area_preparacion', 'favorito', 'pan_por_monto', 'vendible', 'activo', 'precios_escala', 'escala_modo'];
+          cat = { productos: productos.map(p => Object.fromEntries(campos.map(c => [c, p[c] ?? null]))), categorias, canales, mesas: mesas.map(m => ({ ...m, sede_id: 1 })), stock_actual: stock.map(s => ({ producto_id: s.producto_id, almacen_id: 1, cantidad: Number(s.cantidad) })) };
+        }
+      }
+    } catch (e) {}
+    cat = cat || ejemplo();
+    [['Tienda', 90001], ['Pedidos', 90002], ['E-commerce', 90003]].forEach(([nombre, i]) => { if (!cat.canales.some(c => c.nombre === nombre)) cat.canales.push({ id: i, nombre }); });
+    if (!cat.mesas.length) cat.mesas = [1, 2, 3, 4, 5, 6].map(n => ({ id: n, nombre: 'Mesa ' + n, zona: 'Salón', sede_id: 1, activo: true, orden: n }));
+    [['SV-900', 90900, 'Pedido'], ['SV-901', 90901, 'Delivery']].forEach(([codigo, i, nombre]) => { if (!cat.productos.some(p => p.codigo === codigo)) cat.productos.push({ id: i, codigo, nombre, afecto_igv: true, vendible: false, activo: true }); });
+    // lo que se vende en la práctica baja el stock solo aquí
+    if (bd.stock_actual) cat.stock_actual = bd.stock_actual;
+    Object.assign(bd, cat);
+    // un pedido web de ejemplo, para practicar validar pago → boleta → entregar
+    if (nueva) {
+      const ps = bd.productos.filter(p => p.vendible && !p.precio_libre && Number(p.precio_venta) > 0 && !/kilo|litro/i.test(p.unidad_medida || '')).slice(0, 2);
+      const its = ps.map(p => ({ id: id(), producto_id: p.id, nombre: p.nombre, cantidad: 2, precio: Number(p.precio_venta) }));
+      bd.pedidos_web.push({ id: id(), codigo: 'W-DEMO1', estado: 'por_validar', para_hoy: true, fecha_entrega: hoy, hora_entrega: '18:00', tipo_entrega: 'recojo', cliente_nombre: 'Cliente de prueba', cliente_telefono: '900000000',
+        total_productos: red(its.reduce((a, i) => a + i.cantidad * i.precio, 0)), delivery_incluido: false, yape_operacion: '12345678', yape_captura: 'demo', creado_en: new Date().toISOString(), pedidos_web_items: its });
+    }
+    grabar();
+  }
+  let listo = null; const preparar = () => (listo || (listo = catalogo())).then(() => new Promise(r => setTimeout(r, 60)));   // pequeña espera, como la del servidor real
+
+  // ----- cuentas de mesa -----
+  const nombres = l => { const m = String(l || '').match(/^Mesa\s+(\d+(?:\+\d+)+)$/i); return m ? m[1].split('+').map(n => 'mesa ' + n) : String(l || '').split(/\s+\+\s+/).map(x => x.trim().toLowerCase()); };
+  const vivos = p => bd.pedido_items.filter(i => i.pedido_id === p.id && i.estado_cocina !== 'anulado');
+  const vistas = {
+    v_mesas_abiertas: () => bd.pedidos.filter(p => p.estado === 'abierto').map(p => { const it = vivos(p); return { ...p, total: red(it.reduce((a, i) => a + i.cantidad * i.precio_unit, 0)), en_cocina: it.filter(i => i.estado_cocina === 'pendiente').length, listos: 0 }; }),
+    v_pagos_pedido: () => bd.ventas.filter(v => v.pedido_externo && v.estado === 'emitida').map(v => ({ pedido_externo: v.pedido_externo, emitida_en: v.emitida_en, total: v.total, tipo_cobro: v.tipo_cobro, comprobante: `${v.serie}-${v.numero}`, caja: 'Caja DEMO', canal: (bd.canales.find(c => c.id === v.canal_id) || {}).nombre })),
+  };
+  const mover = (items, signo) => items.forEach(i => { const s = bd.stock_actual.find(x => x.producto_id === i.producto_id); if (s) s.cantidad = Number(s.cantidad) + signo * Number(i.cantidad); });
+  const serieDoc = d => bd.dispositivos[0]['serie_' + d];
+  const falla = m => { throw { message: m }; };
+
+  // ----- funciones del servidor, imitadas -----
+  const rpc = {
+    ultimos_numeros: () => { const r = {}; bd.ventas.forEach(v => r[v.serie] = Math.max(r[v.serie] || 0, v.numero)); return r; },
+    registrar_venta: ({ p }) => {
+      const ya = bd.ventas.find(v => v.id_local === p.id_local); if (ya) return { ...ya.respuesta };
+      const serie = serieDoc(p.tipo_doc), numero = Math.max(0, ...bd.ventas.filter(v => v.serie === serie).map(v => v.numero)) + 1;
+      let total = 0, gravada = 0;
+      const items = p.items.map(i => { const pr = bd.productos.find(x => x.id === i.producto_id) || {}, imp = red(i.cantidad * i.precio_unit); total += imp; gravada += pr.afecto_igv === false ? imp : red(imp / 1.18);
+        return { ...i, importe: imp, descripcion: i.descripcion || null, productos: { nombre: pr.nombre, unidad_medida: pr.unidad_medida } }; });
+      total = red(total); gravada = red(gravada);
+      const ret = p.tipo_doc === 'factura' && p.cliente.agente_retencion && total > 700 ? red(total * .03) : 0;
+      if (p.contado_credito !== 'credito' && red(p.pagos.reduce((a, x) => a + x.monto, 0)) !== red(total - ret)) falla('Los pagos no cuadran con el total.');
+      const cl = p.cliente.num_doc ? { num_doc: p.cliente.num_doc, nombre: p.cliente.nombre } : { num_doc: '00000000', nombre: 'CLIENTES VARIOS' };
+      if (p.cliente.num_doc && !bd.clientes.some(c => c.num_doc === cl.num_doc)) bd.clientes.push({ ...cl, agente_retencion: !!p.cliente.agente_retencion });
+      const v = { ...p, id: id(), serie, numero, total, op_gravada: gravada, igv: red(total - gravada), retencion_monto: ret, descuento: 0, estado: 'emitida', estado_sunat: p.tipo_doc === 'nota_venta' ? 'no_aplica' : 'pendiente',
+        respuesta_nubefact: null, clientes: cl, venta_items: items, venta_pagos: p.pagos, venta_cuotas: (p.cuotas || []).map((c, i) => ({ cuota: i + 1, ...c })) };
+      v.respuesta = { venta_id: v.id, serie, numero, total, op_gravada: gravada, igv: v.igv, retencion: ret };
+      bd.ventas.push(v); mover(items, -1);
+      const cta = p.pedido_id && bd.pedidos.find(x => x.id === p.pedido_id); if (cta) cta.estado = 'cobrado';
+      return { ...v.respuesta };
+    },
+    anular_venta: ({ p_venta, p_motivo, p_justificacion }) => {
+      const v = bd.ventas.find(x => x.id === Number(p_venta)); if (!v || v.estado === 'anulada') falla('Esa venta ya está anulada.');
+      Object.assign(v, { estado: 'anulada', estado_sunat: v.tipo_doc === 'nota_venta' ? 'no_aplica' : 'anulado', motivo: p_motivo, justificacion: p_justificacion }); mover(v.venta_items, 1);
+      return { autorizado_por: null };
+    },
+    autorizar_descuento: ({ p_pin }) => p_pin === PIN_DEMO.admin ? 'Administrador demo' : falla(`PIN incorrecto. En la demo, el PIN del administrador es ${PIN_DEMO.admin}.`),
+    mesa_abierta: ({ p_mesa, p_mozo }) => {
+      let p = bd.pedidos.find(x => x.estado === 'abierto' && (x.mesa.toLowerCase() === p_mesa.toLowerCase() || nombres(x.mesa).includes(p_mesa.toLowerCase())));
+      if (!p) bd.pedidos.push(p = { id: id(), mesa: p_mesa, sede_id: 1, estado: 'abierto', creado_en: new Date().toISOString(), mozo: p_mozo ? (bd.usuarios.find(u => u.id === p_mozo) || {}).nombre : null });
+      return { ...p };
+    },
+    cambiar_mesa: ({ p_pedido, p_nueva }) => {
+      const p = bd.pedidos.find(x => x.id === p_pedido), d = bd.pedidos.find(x => x.estado === 'abierto' && x.id !== p_pedido && nombres(x.mesa).some(n => nombres(p_nueva).includes(n)));
+      if (!d) { p.mesa = p_nueva; return { mesa: p.mesa, unida: false }; }
+      bd.pedido_items.forEach(i => { if (i.pedido_id === p.id) i.pedido_id = d.id; }); p.estado = 'unido'; return { mesa: d.mesa, unida: true };
+    },
+    separar_cuenta: ({ p_pedido, p_items }) => {
+      const o = bd.pedidos.find(x => x.id === p_pedido), n = { ...o, id: id(), mesa: o.mesa + ' (separada)', creado_en: new Date().toISOString() }; bd.pedidos.push(n);
+      p_items.forEach(({ producto_id, cantidad }) => vivos(o).filter(i => i.producto_id === producto_id).forEach(i => {
+        const k = Math.min(cantidad, i.cantidad); if (k <= 0) return; cantidad = red(cantidad - k); i.cantidad = red(i.cantidad - k); bd.pedido_items.push({ ...i, id: id(), pedido_id: n.id, cantidad: k });
+      }));
+      bd.pedido_items = bd.pedido_items.filter(i => i.cantidad > 0); if (!vivos(o).length) o.estado = 'cobrado';
+      return n.id;
+    },
+  };
+
+  // ----- consultas a tablas, imitadas sobre la memoria -----
+  function tabla(t) {
+    const f = [], ord = []; let acc = 'select', val = null, lim = null, uno = null, cab = false, conf = null;
+    const igual = (a, b) => a == null || b == null ? a == b : String(a) === String(b);
+    const q = {
+      select(_, o) { if (o && o.head) cab = true; return q; },
+      insert(v) { acc = 'insert'; val = v; return q; }, update(v) { acc = 'update'; val = v; return q; }, upsert(v, o) { acc = 'upsert'; val = v; conf = (o || {}).onConflict || 'id'; return q; },
+      eq(c, v) { f.push(r => igual(r[c], v)); return q; }, neq(c, v) { f.push(r => !igual(r[c], v)); return q; },
+      in(c, vs) { f.push(r => vs.some(v => igual(r[c], v))); return q; }, is(c, v) { f.push(r => igual(r[c], v)); return q; }, not(c, _, v) { f.push(r => !igual(r[c], v)); return q; },
+      lt(c, v) { f.push(r => r[c] < v); return q; }, gt(c, v) { f.push(r => r[c] > v); return q; },
+      or(e) { const ps = e.split(',').map(x => { const [c, , ...p] = x.split('.'); return [c, p.join('.').replace(/%/g, '').toLowerCase()]; }); f.push(r => ps.some(([c, p]) => String(r[c] || '').toLowerCase().includes(p))); return q; },
+      order(c, o) { ord.push([c, o && o.ascending === false ? -1 : 1]); return q; }, limit(n) { lim = n; return q; }, single() { uno = 'si'; return q; }, maybeSingle() { uno = 'quiza'; return q; },
+      then(ok, mal) { return preparar().then(correr).then(ok, mal); },
+    };
+    function correr() {
+      try {
+        const filas = vistas[t] ? vistas[t]() : (bd[t] = bd[t] || []);
+        let r;
+        if (acc === 'insert' || acc === 'upsert') {
+          r = (Array.isArray(val) ? val : [val]).map(v => {
+            const ya = acc === 'upsert' && filas.find(x => igual(x[conf], v[conf])); if (ya) return Object.assign(ya, v);
+            const n = { id: id(), creado_en: new Date().toISOString(), ...v };
+            if (t === 'turnos_caja') Object.assign(n, { estado: 'abierto', abierto_en: n.creado_en });
+            if (t === 'caja_egresos') n.anulado = false;
+            if (t === 'pedido_items') { const p = bd.productos.find(x => x.id === n.producto_id) || {}; n.productos = { nombre: p.nombre, afecto_igv: p.afecto_igv, area_preparacion: p.area_preparacion, unidad_medida: p.unidad_medida }; n.estado_cocina = p.area_preparacion === 'cocina' ? 'pendiente' : 'entregado'; }
+            filas.push(n); return n;
+          });
+        } else {
+          r = filas.filter(x => f.every(g => g(x)));
+          if (acc === 'update') r.forEach(x => Object.assign(x, val));
+          else {
+            r = r.slice().sort((a, b) => { for (const [c, s] of ord) { const d = typeof a[c] === 'number' && typeof b[c] === 'number' ? a[c] - b[c] : String(a[c] ?? '').localeCompare(String(b[c] ?? ''), 'es'); if (d) return d * s; } return 0; });
+            if (lim != null) r = r.slice(0, lim);
+          }
+        }
+        if (acc !== 'select') grabar();
+        if (cab) return { data: null, count: r.length, error: null };
+        if (uno) return r.length ? { data: copia(r[0]), error: null } : { data: null, error: uno === 'si' ? { message: 'No encontrado' } : null };
+        return { data: copia(r), error: null };
+      } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }
+    }
+    return q;
+  }
+  const canal = { on: () => canal, subscribe: () => canal };
+  return {
+    from: tabla,
+    rpc: (n, a) => preparar().then(() => { try { if (!rpc[n]) falla('No disponible en la demo.'); const data = copia(rpc[n](a || {})); grabar(); return { data, error: null }; } catch (e) { return { data: null, error: { message: e.message || String(e) } }; } }),
+    functions: { invoke: async (n, { body }) => {
+      if (n === 'consulta-doc') return { data: { ok: true, nombre: String(body.numero).length === 11 ? 'EMPRESA DE PRUEBA S.A.C.' : 'CLIENTE DE PRUEBA' }, error: null };
+      const v = bd.ventas.find(x => x.id === body.venta_id);
+      if (n === 'nubefact' && v) { if (v.estado === 'emitida') v.estado_sunat = 'aceptado'; v.cadena_qr = 'KADIMA DEMO - SIN VALOR'; v.respuesta_nubefact = { demo: true }; grabar(); return { data: { cadena_qr: v.cadena_qr }, error: null }; }
+      return { data: null, error: { message: 'No disponible en la demo.' } };
+    } },
+    storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: URL.createObjectURL(new Blob(['<meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:60px;background:#742284;color:#fff"><h1>Captura de ejemplo</h1><p>Pago Yape · Operación 12345678</p><p>DEMO: aquí se vería la captura del cliente</p>'], { type: 'text/html' })) }, error: null }) }) },
+    channel: () => canal,
+    auth: { getSession: async () => ({ data: { session: { demo: true } } }), signInWithPassword: async () => ({ error: null }), signOut: async () => ({ error: null }) },
+  };
+}
+function entrarDemo() { location.href = location.pathname + '?demo=1'; }
+function salirDemo() { location.href = location.pathname; }
+function reiniciarDemo() {
+  if (!confirm('¿Borrar todo lo practicado y empezar la demo de cero?')) return;
+  Object.keys(sessionStorage).filter(k => k.startsWith('kadima_demo_')).forEach(k => sessionStorage.removeItem(k)); location.reload();
+}
+
+const sb = DEMO ? crearDemo() : supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 const S = n => 'S/ ' + Number(n || 0).toFixed(2);
 const r2 = n => Math.round(n * 100) / 100;
-const guardar = (k, v) => { try { localStorage.setItem('kadima_' + k, JSON.stringify(v)); } catch (e) {} };
-const leer = k => { try { return JSON.parse(localStorage.getItem('kadima_' + k)); } catch (e) { return null; } };
+// en demo se guarda aparte y solo en esta pestaña: nunca se mezcla con la caja real
+const GUARDA = DEMO ? sessionStorage : localStorage, PREFIJO = DEMO ? 'kadima_demo_' : 'kadima_';
+const guardar = (k, v) => { try { GUARDA.setItem(PREFIJO + k, JSON.stringify(v)); } catch (e) {} };
+const leer = k => { try { return JSON.parse(GUARDA.getItem(PREFIJO + k)); } catch (e) { return null; } };
 // la caja cobra solo con Efectivo, Yape y Tarjeta; los demás nombres quedan para mostrar ventas antiguas
 const NOMBRES_METODO = { efectivo:'Efectivo', yape:'Yape', tarjeta:'Tarjeta', plin:'Plin', visa:'Tarjeta (Visa)', mastercard:'Tarjeta (Mastercard)', transferencia:'Transferencia', gift_card:'Gift card' };
 const NOMBRE_DOC = { boleta:'Boleta', factura:'Factura', nota_venta:'Nota de venta' };
@@ -861,7 +1072,7 @@ $('f-login').addEventListener('submit', async ev => {
 async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return vista('v-login');
-  const dispId = leer('dispositivo');
+  const dispId = DEMO ? 1 : leer('dispositivo');
   if (!dispId) return configurarEquipo();
   try {
     st.disp = await conCopia('disp', () => sb.from('dispositivos').select('*').eq('id', dispId).single());
@@ -891,7 +1102,7 @@ async function cargarCajaYCanal() {
 let pin = '';
 function pedirPin() {
   pin = ''; st.usuario = null; vista('v-pin'); msg('pin-error');
-  $('pin-sub').textContent = `${st.disp.nombre} · Ingresa tu PIN`;
+  $('pin-sub').innerHTML = DEMO ? `🎓 Caja de práctica<br>PIN de la cajera: <b>${PIN_DEMO.cajera}</b><br><small>PIN del administrador (descuentos): <b>${PIN_DEMO.admin}</b></small>` : esc(`${st.disp.nombre} · Ingresa tu PIN`);
   dibujarPin();
 }
 function dibujarPin() {
@@ -921,6 +1132,7 @@ async function validarPin() {
   revisarTurno();
 }
 $('pin-salir').onclick = async () => {
+  if (DEMO) return salirDemo();
   if (cola().length) return msg('pin-error', 'Hay ventas sin enviar. Conéctate a internet antes de cerrar sesión.');
   await sb.auth.signOut(); vista('v-login');
 };
@@ -1678,7 +1890,7 @@ $('p-confirmar').onclick = async () => {
     envio.then(r => {
       v.envio = null; v.hash = r && r.codigo_hash; v.qr = r && r.cadena_qr;
       if (st.ultimaVenta !== v) return;
-      $('ok-det').textContent = $('ok-det').textContent.replace(' · Enviando a SUNAT…', r && r.error ? ` · ⚠ SUNAT/Nubefact: ${r.error}. Quedó pendiente y se reintentará.` : ' · ✓ Enviada a SUNAT');
+      $('ok-det').textContent = $('ok-det').textContent.replace(' · Enviando a SUNAT…', r && r.error ? ` · ⚠ SUNAT/Nubefact: ${r.error}. Quedó pendiente y se reintentará.` : ' · ✓ ' + (DEMO ? 'Demo: no se envió nada a SUNAT' : 'Enviada a SUNAT'));
     });
   }
   if (st.ctx && st.ctx.web) setTimeout(cargarWeb, 1500);
@@ -1695,8 +1907,8 @@ $('ok-imprimir').onclick = async () => {
   armarTicket(v); window.print();
 };
 // impresión automática (se recuerda en este equipo): sale sola apenas está lista la venta
-try { $('ok-auto').checked = localStorage.getItem('kadima_auto_print') === '1'; } catch (e) {}
-$('ok-auto').onchange = () => { try { localStorage.setItem('kadima_auto_print', $('ok-auto').checked ? '1' : '0'); } catch (e) {} };
+try { $('ok-auto').checked = !DEMO && localStorage.getItem('kadima_auto_print') === '1'; } catch (e) {}
+$('ok-auto').onchange = () => { if (!DEMO) try { localStorage.setItem('kadima_auto_print', $('ok-auto').checked ? '1' : '0'); } catch (e) {} };
 
 // ===== SUNAT (Nubefact) =====
 async function enviarSunat(ventaId, espera) {
@@ -1790,7 +2002,7 @@ function armarTicket(v) {
   const filas = v.carrito.map(l => `<tr><td>${fmtCant(l)} x ${l.nombre}</td><td class="r">${S((l.cantidad * l.precio_unit))}</td></tr>`).join('');
   const pagos = v.pagos.map(p => `<tr><td>${NOMBRES_METODO[p.metodo]}</td><td class="r">${S(p.recibido)}</td></tr>`).join('');
   const vuelto = vueltoDe(v.pagos);
-  $('ticket').innerHTML = `
+  $('ticket').innerHTML = MARCA_DEMO + `
     <div class="c"><b>${EMPRESA.nombre}</b><br>${EMPRESA.razon}<br>RUC ${EMPRESA.ruc}<br>${EMPRESA.dir}</div><hr>
     <div class="c"><b>${nombreDoc}</b><br>${v.provisional ? 'N° PENDIENTE (venta sin internet)' : `${v.serie}-${String(v.numero).padStart(8,'0')}`}</div>
     <div>Fecha: ${v.fecha.toLocaleString('es-PE')}<br>Cajero: ${v.cajero}${v.cliente.num_doc ? `<br>Cliente: ${v.cliente.nombre}<br>${v.cliente.num_doc.length === 11 ? 'RUC' : 'DNI'}: ${v.cliente.num_doc}` : ''}</div><hr>
@@ -2242,7 +2454,7 @@ $('ms-lista').onclick = async e => {
 };
 function armarPrecuenta(m, items) {
   const total = items.reduce((a, i) => a + i.cantidad * i.precio_unit, 0);
-  $('ticket').innerHTML = `
+  $('ticket').innerHTML = MARCA_DEMO + `
     <div class="c"><b>${EMPRESA.nombre}</b></div><hr>
     <div class="c"><b>PRECUENTA</b><br>${esc(m.mesa)}${m.mozo ? ' · ' + esc(m.mozo) : ''}<br>${new Date().toLocaleString('es-PE')}</div><hr>
     <table>${items.map(i => `<tr><td>${Number(i.cantidad)} x ${esc(i.productos.nombre)}</td><td class="r">${S(i.cantidad * i.precio_unit)}</td></tr>`).join('')}</table><hr>
@@ -2349,6 +2561,7 @@ async function reimprimir(id, b) {
 }
 // PDF: se genera en una página oculta y se descarga aquí mismo, sin abrir otra pestaña
 function descargarPdf(id, b) {
+  if (DEMO) return msg('vt-error', 'En la demo no hay PDF, porque el comprobante no existe. Usa 🖨 Ticket.');
   if (b.disabled) return;
   b.disabled = true; const txt = b.textContent; b.textContent = 'Descargando…';
   const f = document.createElement('iframe');
@@ -2385,7 +2598,7 @@ $('an-ok').onclick = async () => {
   if (st.anulando.tipo_doc !== 'nota_venta') {
     const r = await sb.functions.invoke('nubefact', { body: { venta_id: st.anulando.id, accion: 'anular', motivo } }).catch(e => ({ error: e }));
     const fallo = r.error || (r.data && r.data.error);
-    aviso += fallo ? ' ⚠ No se pudo informar a SUNAT todavía; revísalo en v_anulaciones.' : ' Anulación informada a SUNAT.';
+    aviso += fallo ? ' ⚠ No se pudo informar a SUNAT todavía; revísalo en v_anulaciones.' : (DEMO ? ' Demo: no se informó nada a SUNAT.' : ' Anulación informada a SUNAT.');
   }
   $('m-anular').classList.add('oculto');
   await abrirVentas(); msg('vt-error', aviso);
@@ -2634,7 +2847,8 @@ $('web-lista').onclick = async e => {
     return;
   }
   if (b.dataset.wwa) {
-    window.open(`https://wa.me/51${String(p.cliente_telefono).replace(/\D/g, '').slice(-9)}?text=${encodeURIComponent(textoConfirmacion(p))}`, '_blank');
+    if (DEMO) alert('DEMO: no se envía nada. En la caja real se abre WhatsApp con este mensaje:\n\n' + textoConfirmacion(p));
+    else window.open(`https://wa.me/51${String(p.cliente_telefono).replace(/\D/g, '').slice(-9)}?text=${encodeURIComponent(textoConfirmacion(p))}`, '_blank');
     WEB.avisados.add(p.id); guardar('web_avisados', [...WEB.avisados].slice(-200)); dibujarWeb();
     return;
   }
@@ -2744,6 +2958,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('pos-sw.js').catch(() => {});
 }
 
+if (DEMO) { document.body.classList.add('demo'); document.title = 'DEMO · Kadima Caja'; $('pin-salir').textContent = 'Salir de la demo'; }
 iniciar();
 </script>
 </body>
