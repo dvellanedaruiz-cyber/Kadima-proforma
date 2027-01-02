@@ -162,6 +162,7 @@ table.t .x{background:var(--fondo);width:28px;height:28px}
 .miniaturas .m{position:relative}
 .miniaturas img{width:74px;height:74px;object-fit:cover;border-radius:10px;border:1px solid var(--borde)}
 .miniaturas .m button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--mal);color:#fff;font-size:12px;padding:0}
+.miniaturas .m .cp{display:block;text-align:center;font-size:12px;font-weight:700;color:var(--azul);cursor:pointer;padding:5px 0}
 .ayuda{font-size:12px;color:var(--gris);margin:6px 0 0}
 
 /* ===== historial ===== */
@@ -345,7 +346,7 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
     </div>
     <span class="vivo" id="vivo">● conectando</span>
     <span class="usr" id="usr" title="Cambiar de usuario"></span>
-    <span style="font-size:11px;opacity:.7" title="Versión de la app">v23.11</span>
+    <span style="font-size:11px;opacity:.7" title="Versión de la app">v23.16</span>
   </div>
 
   <!-- ===== CENTRAL ===== -->
@@ -392,7 +393,7 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
           <div class="fila">
             <div><label>Facturación</label><select data-k="facturacion"><option value="normal">Normal (se cobra por pedido)</option><option value="mensual">🏫 Factura mensual al crédito</option></select></div>
             <div id="f-cmen-w" class="oculto"><label>Cliente mensual</label><select id="f-cmen"></select></div>
-            <div id="f-comp-w"><label>Comprobante (pregúntale al cliente)</label><select data-k="comprobante_modo"><option value="unico">🧾 Uno solo al final por el total (adelanto con nota de venta)</option><option value="separados">📄📄 Dos: uno por el adelanto y otro por el saldo</option></select></div>
+            <div id="f-comp-w"><label>Comprobante (pregúntale al cliente)</label><select data-k="comprobante_modo"><option value="separados">📄📄 Dos: uno por el adelanto y otro por el saldo</option><option value="unico">🧾 Uno solo al final por el total (se anula el del adelanto)</option></select></div>
           </div>
           <div class="fila">
             <div style="max-width:150px"><label>🎂 Ocasión (opcional)</label><select data-k="ocasion_tipo"><option value="">—</option><option value="cumpleanos">Cumpleaños</option><option value="aniversario">Aniversario</option><option value="otro">Otra fecha</option></select></div>
@@ -411,6 +412,10 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
           <div id="f-delivery" class="oculto">
             <div class="fila"><div style="flex:2"><label>Dirección</label><input data-k="direccion"></div><div><label>Distrito</label><input data-k="distrito"></div></div>
             <div class="fila"><div style="flex:2"><label>Referencia</label><input data-k="referencia"></div></div>
+            <div class="fila"><div style="flex:2"><label>¿Quién recibe? <small style="font-weight:400;color:var(--gris)">(vacío = el cliente)</small></label><input data-k="recibe_nombre"></div><div><label>Celular de quien recibe</label><input data-k="recibe_telefono" inputmode="tel"></div></div>
+            <label>📷 Foto de referencia del lugar (fachada, puerta…)</label>
+            <div class="drop" id="fl-drop">Arrastra la foto aquí, <b>pégala con Ctrl+V</b> o <label for="fl-file" style="display:inline;color:var(--rojo);cursor:pointer;font-size:13px">elige archivos</label><input id="fl-file" type="file" accept="image/*" multiple class="oculto"></div>
+            <div class="miniaturas" id="fl-fotos" style="margin-bottom:10px"></div>
             <div class="fila">
               <div style="flex:2"><label>Cobro del delivery</label><select data-k="delivery_modo"><option value="fijo">Según tarifa (sugerido, puedes editarlo)</option><option value="al_despachar">Al despachar: costo real del InDrive + IGV</option><option value="cliente">🚕 El cliente manda su propio InDrive (no se cobra)</option></select></div>
               <div id="f-costo-w"><label>Delivery S/ <small style="font-weight:400;color:var(--gris)">(sugerido)</small></label><input data-k="costo_delivery" type="number" min="0" step="0.5"></div>
@@ -424,13 +429,18 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
             <div id="f-mapa" class="mapa-form"></div>
             <div class="ubi-info" id="ubi-info"></div>
             <div class="ayuda" id="deliv-calc" style="margin:4px 0 0"></div>
+            <div style="background:var(--fondo);border-radius:12px;padding:12px;margin:12px 0">
+              <label>🛵 Instructivo para el motorizado (se arma solo con lo que llenas arriba)</label>
+              <textarea id="fi-txt" rows="8" readonly style="background:#fff"></textarea>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px"><button type="button" class="btn-sec" id="fi-copiar">📋 Copiar mensaje</button><button type="button" class="btn-wa" id="fi-wa">💬 Enviar por WhatsApp</button></div>
+            </div>
           </div>
           <label>Notas para quien alista (no las ve producción)</label>
           <textarea data-k="notas" rows="2" placeholder="Ej. entregar con vela, cliente pasa a las 4 pm, empaque para regalo"></textarea>
         </div>
         <div class="bloque">
           <h3>💵 Pago</h3>
-          <p class="ayuda" style="margin:0 0 10px">Con <b>💵 Cobrar adelanto y confirmar</b> se emite la nota de venta, boleta o factura por el monto, y recién ahí el pedido se confirma y pasa a la Central.</p>
+          <p class="ayuda" style="margin:0 0 10px">Con <b>💵 Cobrar adelanto y confirmar</b> se emite la boleta o factura por el monto, y recién ahí el pedido se confirma y pasa a la Central.</p>
           <div class="fila" id="f-desc-w" style="align-items:flex-end;margin-bottom:10px">
             <div style="max-width:150px"><label>🏷️ Descuento</label><div class="seg" id="f-desc-tipo"><button type="button" data-v="monto" class="activa">S/</button><button type="button" data-v="pct">%</button></div></div>
             <div style="max-width:140px"><label id="f-desc-l">Monto S/</label><input id="f-desc-val" type="number" min="0" step="0.5" placeholder="0"></div>
@@ -665,6 +675,27 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
   </div>
 </div>
 
+<!-- ===== MODAL INSTRUCTIVO DE DELIVERY ===== -->
+<div class="modal oculto" id="m-inst">
+  <div class="caja" style="max-width:560px">
+    <h2>🛵 Instructivo <span id="in-cod" style="margin-left:6px"></span><button class="x" id="in-x">✕</button></h2>
+    <div class="fila"><div style="flex:2"><label>¿Quién recibe?</label><input id="in-nom"></div><div><label>Celular de quien recibe</label><input id="in-tel" inputmode="tel"></div></div>
+    <label>📷 Foto de referencia del lugar</label>
+    <div class="drop" id="in-drop">Arrastra la foto aquí, <b>pégala con Ctrl+V</b> o <label for="in-file" style="display:inline;color:var(--rojo);cursor:pointer;font-size:13px">elige archivos</label><input id="in-file" type="file" accept="image/*" multiple class="oculto"></div>
+    <div class="miniaturas" id="in-fotos"></div>
+    <label style="margin-top:10px">Mensaje para el motorizado (puedes editarlo)</label>
+    <textarea id="in-txt" rows="9"></textarea>
+    <label style="margin-top:10px">Celular del motorizado (opcional)</label>
+    <input id="in-moto" inputmode="tel" placeholder="Si lo dejas vacío, WhatsApp te pide elegir el chat">
+    <div id="in-err" style="color:var(--mal);min-height:18px;margin-top:6px;font-size:13px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn-sec" id="in-copiar">📋 Copiar mensaje</button>
+      <button class="btn-sec oculto" id="in-comp">📤 Compartir mensaje y fotos</button>
+      <button class="btn-wa" id="in-wa">💬 Enviar por WhatsApp</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal oculto" id="m-inc">
   <div class="caja" style="max-width:520px">
     <h2>📦 Pedido incompleto <span id="inc-cod" style="margin-left:6px"></span><button class="x" id="inc-cerrar">✕</button></h2>
@@ -692,8 +723,9 @@ input.in-hora{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.
       <label>Comprobante</label>
       <div class="seg" id="p-docs" style="margin-bottom:10px"><button data-d="nota_venta">Nota de venta</button><button data-d="boleta" class="activa">Boleta</button><button data-d="factura">Factura</button><button data-d="rpe" class="oculto" title="Solo pedidos tomados antes del 21/12 9:00">🟠 Cobrado en restaurant.pe</button></div>
       <div id="p-rpe-w" class="oculto" style="background:#fff3e6;border:1px solid #f3c99a;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:13px">🟠 <b>Cobrado en restaurant.pe:</b> solo se registra el pago en el pedido. <b>No se emite nada a Nubefact</b> (el comprobante ya salió en restaurant.pe).<div style="margin-top:6px"><label style="margin:0">Fecha y hora del cobro en restaurant.pe</label><input id="p-rpe-f" type="datetime-local"></div></div>
-      <label>Cobro</label>
+      <label id="p-tipos-l">Cobro</label>
       <div class="seg" id="p-tipos" style="margin-bottom:10px"><button data-t="adelanto" class="activa">Adelanto</button><button data-t="saldo">Saldo</button><button data-t="total">Pago total</button></div>
+      <div id="p-unico-w" class="oculto" style="margin-bottom:10px"><label>¿Qué comprobante quiere el cliente?</label><div class="seg" id="p-unico"><button data-u="0">Solo por el saldo</button><button data-u="1">Uno por el total</button></div><div class="ayuda" id="p-unico-i"></div></div>
       <div id="p-canje" class="oculto" style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:13px"></div>
       <label id="p-reg-w" class="oculto" style="display:flex;gap:8px;align-items:flex-start;background:#eef6ff;border:1px solid #bfd8f7;border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-weight:400">
         <input type="checkbox" id="p-reg" style="width:auto;margin-top:3px"><span><b>Comprobante por el TOTAL del pedido</b> (el cliente lo pidió así): incluye todos los productos y el delivery, y descuenta el adelanto <span id="p-reg-docs"></span>. Se cobra solo el saldo.</span></label>
@@ -1262,6 +1294,7 @@ function tarjeta(p, hoy, ahoraMin, nuevo) {
       ${p.captura ? `<button class="b-sec" data-captura="${p.key}" title="Ver la captura del Yape que subió el cliente">🧾 <span>Captura</span></button>` : ''}
       <button class="b-sec" data-wa="${p.key}" title="Enviar resumen por WhatsApp">💬 <span>WhatsApp</span></button>
       ${avisos.map(([t, n]) => `<button class="b-sec" data-aviso="${t}" data-k="${p.key}" title="Mensaje listo para WhatsApp">💬 <span>${n}</span></button>`).join('')}
+      ${p.tipo_entrega === 'delivery' && ['confirmado', 'en_produccion', 'listo'].includes(p.estado) ? `<button class="b-sec" data-inst="${p.key}" title="Mensaje para el motorizado (InDrive)">🛵 <span>Instructivo</span></button>` : ''}
       <button class="b-sec" data-comanda="${p.key}" title="Imprimir comanda (ticketera 80 mm)">🖨️ <span>Comanda</span></button>
       ${['confirmado', 'en_produccion', 'listo'].includes(p.estado) ? `<button class="b-sec" data-etiqueta="${p.key}" title="Etiqueta para pegar en el paquete">🏷️ <span>Etiqueta</span></button>` : ''}
       ${['confirmado', 'en_produccion', 'listo'].includes(p.estado) ? `<button class="b-sec" data-inc="${p.key}" title="Alistado a medias: marca lo que falta e imprime etiqueta">📦 <span>${p.inc ? 'Falta…' : 'Incompleto'}</span></button>` : ''}
@@ -1556,6 +1589,7 @@ $('tablero').addEventListener('click', async e => {
   const tg = e.target.closest('[data-tog]');
   if (tg && !e.target.closest('a')) { const k = tg.dataset.tog; st.abiertos.has(k) ? st.abiertos.delete(k) : st.abiertos.add(k); guardarAbiertos(); return dibujarCentral(); }
   const cm = e.target.closest('[data-comanda]'); if (cm) return abrirComanda(pk(cm.dataset.comanda));
+  const im = e.target.closest('[data-inst]'); if (im) return abrirInstructivo(pk(im.dataset.inst));
   const et = e.target.closest('[data-etiqueta]'); if (et) return imprimirEtiqueta(pk(et.dataset.etiqueta));
   const av = e.target.closest('[data-aviso]'); if (av) { const p = pk(av.dataset.k); return abrirWhatsApp(p.tel, avisoWA(p, av.dataset.aviso)); }
   const cp = e.target.closest('[data-captura]');
@@ -1667,14 +1701,25 @@ async function abrirPago(id, opts = {}) {
     if (an.error) alert(`⚠️ La nota de venta ${nvSueltas.map(nvTxt).join(', ')} ya fue reemplazada por la boleta/factura del total, pero no se pudo anular: ${errTxt(an.error)}`);
     else { toast(`Nota de venta ${nvSueltas.map(nvTxt).join(', ')} anulada (ya estaba reemplazada por el comprobante del total)`); v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en'); }
   }
+  const pend = adelantosPorAnular(ped, v.data || []);
+  if (pend.vs.length) {
+    const r = await sb.from('ventas').select('respuesta_nubefact,venta_pagos(metodo,referencia)').eq('id', pend.fin.id).single();
+    // solo los que el comprobante final declara que reemplaza (pago "Adelanto B004-…")
+    const citados = ((r.data && r.data.venta_pagos) || []).filter(x => x.metodo === 'otro').map(x => x.referencia || '').join(' ');
+    const vs = pend.vs.filter(x => citados.includes(nvTxt(x)));
+    if (r.data && r.data.respuesta_nubefact && vs.length) {
+      await anularAdelantos(vs, nvTxt(pend.fin));
+      v = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', ped.codigo).order('emitida_en');
+    }
+  }
   $('p-reg').checked = false;
   st.cobro = { anulando: null, ped, ventas: v.data || [], manual: man.data || [], doc: 'boleta', tipo: 'adelanto', listos: {}, det: 'detalle', reg: false,
-    confirmar: !!opts.confirmar && ped.estado === 'cotizado', confirmado: false, post: opts.post || null };
+    confirmar: !!opts.confirmar && ped.estado === 'cotizado', confirmado: false, post: opts.post || null, unico: ped.comprobante_modo === 'unico' };
   $('p-aviso-conf').classList.toggle('oculto', !st.cobro.confirmar);
   $('p-cod').textContent = ped.codigo;
   $('p-form').classList.remove('oculto'); $('p-listo').classList.add('oculto');
   $('p-docnum').value = ped.cliente_doc || ''; $('p-nombre').value = ped.cliente_nombre || ''; $('p-ret').checked = false;
-  pintarCobro();
+  pintarCobro(); cargarNotas();
   st.cobro.soloVer = ['anulado', 'cotizado'].includes(ped.estado) && !st.cobro.confirmar;
   if (st.cobro.soloVer) {
     $('p-form').classList.add('oculto'); $('p-listo').classList.remove('oculto');
@@ -1695,10 +1740,16 @@ async function abrirPago(id, opts = {}) {
 // pedido ya pagado completo: solo se ven sus comprobantes (sin el formulario para emitir otro)
 function verSoloComprobantes() {
   const c = st.cobro, k = cuentasCobro();
+  vistaJunta(false);
   const pagado = !c.confirmar && k.total > 0 && k.saldo <= 0.009;
   if (pagado) {
     $('p-form').classList.add('oculto'); $('p-listo').classList.remove('oculto');
-    $('p-listo').innerHTML = '<div class="listo-box" style="margin-top:10px">✅ Pedido pagado completo: no hay saldo por cobrar.<div class="ayuda" style="margin-top:6px">Aquí puedes ver, descargar, enviar o anular sus comprobantes.</div></div>';
+    $('p-listo').innerHTML = '<div class="listo-box" style="margin-top:10px">✅ Pedido pagado completo: no hay saldo por cobrar.<div class="ayuda" style="margin-top:6px">Aquí puedes ver, descargar, enviar o anular sus comprobantes.</div>' +
+      (puedeJuntar() ? '<div style="margin-top:10px"><button class="btn" id="l-junta">🧾 Cambiar por un solo comprobante del total</button></div>' : '') + '</div>';
+    if ($('l-junta')) $('l-junta').onclick = () => {
+      vistaJunta(true); $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); $('p-error').textContent = '';
+      elegirTipo('saldo'); elegirDoc(($('p-docnum').value || '').trim().length === 11 ? 'factura' : 'boleta');
+    };
   }
   return pagado;
 }
@@ -1718,14 +1769,87 @@ function pintarCobro() {
   $('p-comps').innerHTML = (c.ventas.length || c.manual.length) ? `<div style="font-weight:700;font-size:13px;margin-top:6px">Comprobantes y pagos</div>` +
     c.ventas.map(v => `<div class="comp"><span class="nm">${CORTO[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8, '0')}</span>
       <span>${COBRO[v.tipo_cobro] ? COBRO[v.tipo_cobro].toLowerCase() : ''} · ${S(v.total)}</span>
-      ${v.estado === 'anulada' ? `<span class="anul">${v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' ? 'ANULADA · canjeada' : 'ANULADA'}</span>` : v.tipo_doc !== 'nota_venta' ? `<span class="estado-sunat ${v.estado_sunat}">${v.estado_sunat}</span>` : ''}
-      ${v.estado === 'emitida' ? `<span class="der">${['pendiente', 'rechazado'].includes(v.estado_sunat) ? `<button data-vre="${v.id}" title="Reenviar a SUNAT">🔁 Reenviar</button>` : ''}<button data-vpdf="${v.id}">📄 PDF</button><button data-vwa="${v.id}">${c.listos[v.id] ? '💬 Enviar' : '💬 WhatsApp'}</button><button data-van="${v.id}" title="Anular este comprobante" style="color:var(--mal)">✕ Anular</button></span>` : ''}
+      ${v.estado === 'anulada' ? `<span class="anul">${v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' ? 'ANULADA · canjeada' : 'ANULADA'}</span>${c.notas && c.notas[v.id] ? `<span>Nota de crédito ${nvTxt(c.notas[v.id])}</span>${c.notas[v.id].pdf_url ? `<span class="der"><a href="${esc(c.notas[v.id].pdf_url)}" target="_blank" rel="noopener">📄 Ver nota</a></span>` : ''}` : ''}` : v.tipo_doc !== 'nota_venta' ? `<span class="estado-sunat ${v.estado_sunat}">${v.estado_sunat}</span>` : ''}
+      ${v.estado === 'emitida' ? `<span class="der">${['pendiente', 'rechazado'].includes(v.estado_sunat) ? `<button data-vre="${v.id}" title="Reenviar a SUNAT">🔁 Reenviar</button>` : ''}<button data-vimp="${v.id}" title="Imprimir en la ticketera">🖨️ Imprimir</button><button data-vpdf="${v.id}">📄 PDF</button><button data-vwa="${v.id}">${c.listos[v.id] ? '💬 Enviar' : '💬 WhatsApp'}</button><button data-van="${v.id}" title="Anular este comprobante" style="color:var(--mal)">✕ Anular</button></span>` : ''}
       ${c.anulando === v.id ? cajaAnular(v) : ''}</div>`).join('') +
     c.manual.map(x => `<div class="comp"><span class="nm">${x.cobrado_rpe ? '🟠 Cobrado en restaurant.pe' : 'Pago sin comprobante'}</span><span>${x.tipo} · ${x.metodo} · ${S(x.monto)}</span></div>`).join('')
     : '';
 }
-// regla Kadima: adelanto -> nota de venta interna; saldo/total -> boleta o factura (por el total si hubo adelanto con nota)
-const nvAdelantos = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' && Number(v.total) > 0);
+// regla Kadima: el adelanto va con boleta o factura. Al cobrar el saldo el cliente elige: comprobante solo por el saldo,
+// o uno por el TOTAL (se emite y se anula el del adelanto). Los adelantos antiguos con nota de venta se siguen canjeando igual.
+const notasAdel = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_doc === 'nota_venta' && v.tipo_cobro === 'adelanto' && Number(v.total) > 0);
+// adelantos que reemplaza el comprobante por el total
+// c.junta: el pedido ya está pagado con varios comprobantes y el cliente pide uno solo; se reemplazan todos
+const boletasDe = c => c.ventas.filter(v => v.estado === 'emitida' && v.tipo_doc !== 'nota_venta' && v.estado_sunat !== 'rechazado' && Number(v.total) > 0);
+const reemplazables = c => c.junta ? boletasDe(c) : anticiposDe(c);
+const nvAdelantos = c => [...notasAdel(c), ...(c.unico && c.tipo !== 'adelanto' ? reemplazables(c) : [])];
+// solo si los comprobantes vivos suman justo el total del pedido (sin pagos de restaurant.pe)
+function puedeJuntar() {
+  const c = st.cobro, vs = [...notasAdel(c), ...boletasDe(c)], k = cuentasCobro();
+  return !c.soloVer && !c.manual.length && !puedeRpe(c.ped) && vs.length > 1 && vs.length === c.ventas.filter(v => v.estado === 'emitida' && Number(v.total) > 0).length
+    && Math.abs(vs.reduce((a, v) => a + Number(v.total), 0) - k.total) < 0.01 && Math.abs(itemsNetos(c.ped).neto + k.del - k.total) < 0.01;
+}
+function vistaJunta(on) {
+  st.cobro.junta = on; st.cobro.unico = on || st.cobro.unico;
+  ['p-tipos-l', 'p-tipos'].forEach(i => $(i).classList.toggle('oculto', on));
+  $('p-metodo').closest('.fila').classList.toggle('oculto', on);
+  if (on) { $('p-ret').checked = false; $('p-op').value = ''; }
+}
+// SUNAT solo deja anular hasta 7 días después de emitido
+const fueraDePlazo = v => Math.floor((Date.now() - new Date(v.emitida_en)) / 864e5) > 6;
+function pintarUnico() {
+  const c = st.cobro, ants = anticiposDe(c), ver = c.tipo !== 'adelanto' && c.doc !== 'rpe' && ants.length > 0 && !c.junta, viejos = ants.filter(fueraDePlazo);
+  $('p-unico-w').classList.toggle('oculto', !ver);
+  if (!ver && !c.junta) c.unico = false;
+  [...$('p-unico').children].forEach(b => b.classList.toggle('activa', (b.dataset.u === '1') === !!c.unico));
+  $('p-unico-i').textContent = c.unico && viejos.length ? `El adelanto ${viejos.map(nvTxt).join(', ')} ya pasó los 7 días: se anula con nota de crédito.` : '';
+}
+// ---- NOTA DE CRÉDITO: anula ante SUNAT un comprobante con más de 7 días o ya entregado (función "nota-credito" de Supabase) ----
+async function notaCredito(cuerpo) {
+  try {
+    const { data, error } = await sb.functions.invoke('nota-credito', { body: { usuario_id: st.usuario?.id ?? null, ...cuerpo } });
+    if (error) return { error: /non-2xx|Failed to send|404/i.test(error.message || '') ? 'no responde la función nota-credito de Supabase' : error.message || 'sin respuesta' };
+    return data || { error: 'sin respuesta' };
+  } catch (e) { return { error: String(e.message || e) }; }
+}
+// agrega a los comprobantes anulados el número de su nota de crédito
+async function cargarNotas() {
+  const c = st.cobro, ids = c.ventas.filter(v => v.estado === 'anulada' && v.tipo_doc !== 'nota_venta').map(v => v.id);
+  if (!ids.length) return;
+  const { data } = await sb.from('notas_credito').select('venta_id,serie,numero,pdf_url').eq('estado', 'enviada').in('venta_id', ids);
+  if (!data || !data.length || st.cobro !== c) return;
+  c.notas = Object.fromEntries(data.map(n => [n.venta_id, n])); pintarCobro();
+}
+$('p-unico').onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; st.cobro.unico = b.dataset.u === '1'; elegirTipo(st.cobro.tipo); };
+// anula en el sistema y ante SUNAT las boletas/facturas de adelanto que reemplazó el comprobante por el total
+async function anularAdelantos(vs, nuevo) {
+  const mal = [], notas = [];
+  for (const v of vs) {
+    const motivo = 'Reemplazado por comprobante del total';
+    if (fueraDePlazo(v)) {
+      const n = await notaCredito({ venta_id: v.id, motivo, justificacion: `El cliente pidió un solo comprobante por el total: ${nuevo}` });
+      if (n.error) mal.push(`${nvTxt(v)}: no se emitió la nota de crédito (${n.error}). Vuelve a abrir el cobro de este pedido para reintentar.`);
+      else notas.push(nvTxt(n));
+      continue;
+    }
+    const a = await sb.rpc('anular_venta', { p_venta: v.id, p_motivo: motivo, p_justificacion: `El cliente pidió un solo comprobante por el total: ${nuevo}`, p_usuario: st.usuario?.id || null, p_pin_autoriza: null });
+    if (a.error) { mal.push(`${nvTxt(v)}: no se pudo anular en el sistema (${errTxt(a.error)}). Vuelve a abrir el cobro de este pedido para reintentar.`); continue; }
+    let f = null;
+    for (let k = 0; k < 2; k++) {
+      const r = await sb.functions.invoke('nubefact', { body: { venta_id: v.id, accion: 'anular', motivo } }).catch(er => ({ error: er }));
+      f = r.error || (r.data && r.data.error); if (!f) break;
+    }
+    if (f) mal.push(`${nvTxt(v)}: quedó anulado en el sistema, pero SUNAT no recibió la anulación (${typeof f === 'string' ? f : f.message || 'sin respuesta'}). Anúlalo desde el panel de Nubefact dentro de los 7 días.`);
+  }
+  if (mal.length) alert('⚠️ Revisa la anulación del comprobante anterior:\n\n' + mal.join('\n\n'));
+  else if (vs.length) toast(`Anulado: ${vs.map(nvTxt).join(', ')}${notas.length ? ' con nota de crédito ' + notas.join(', ') : ''}`);
+}
+// boletas/facturas anteriores que quedaron vivas aunque ya hay un comprobante válido por el total
+function adelantosPorAnular(ped, ventas) {
+  const del = ped.tipo_entrega === 'delivery' ? Number(ped.costo_delivery || 0) : 0, total = r2(Number(ped.total_productos || 0) + del);
+  const fin = ventas.filter(v => v.estado === 'emitida' && v.tipo_doc !== 'nota_venta' && v.tipo_cobro !== 'adelanto' && v.estado_sunat !== 'rechazado' && total > 0 && Number(v.total) >= total - 0.01).pop();
+  return { fin, vs: fin ? ventas.filter(v => v.estado === 'emitida' && v.tipo_doc !== 'nota_venta' && Number(v.total) > 0 && v.emitida_en < fin.emitida_en) : [] };
+}
 const enCanje = () => { const c = st.cobro; return !!c && c.tipo !== 'adelanto' && c.doc !== 'nota_venta' && c.doc !== 'rpe' && nvAdelantos(c).length > 0; };
 const nvTxt = v => `${v.serie}-${String(v.numero).padStart(8, '0')}`;
 // notas de venta de adelanto que siguen emitidas aunque ya existe una boleta/factura válida por el total del pedido (la que las reemplaza)
@@ -1737,32 +1861,29 @@ function notasYaCanjeadas(ped, ventas) {
   const cubre = r2(finales.reduce((a, v) => a + Number(v.total), 0));
   return cubre >= total - 0.01 ? nvs.filter(n => finales.some(b => b.emitida_en > n.emitida_en)) : [];
 }
-// modo elegido al tomar el pedido: 'unico' = adelanto con nota de venta y un solo comprobante final por el total;
+// modo anotado al tomar el pedido (al cobrar el saldo se puede cambiar): 'unico' = un solo comprobante final por el total;
 // 'separados' = boleta/factura por el adelanto y otra por el saldo
 const esUnico = () => st.cobro?.ped?.comprobante_modo === 'unico';
 function elegirDoc(d) {
-  const nvAdel = st.cobro.tipo === 'adelanto' && esUnico(), rpeOk = puedeRpe(st.cobro.ped);
+  const rpeOk = puedeRpe(st.cobro.ped);
   // pedidos tomados antes del 21/12 9:00: SOLO "Cobrado en restaurant.pe"; desde esa hora: nunca
   if (rpeOk) d = 'rpe';
   else if (d === 'rpe') d = 'boleta';
-  if (nvAdel && d !== 'rpe') d = 'nota_venta';
-  else if (d === 'nota_venta') d = ($('p-docnum').value.trim().length === 11 ? 'factura' : 'boleta');
+  if (d === 'nota_venta') d = ($('p-docnum').value.trim().length === 11 ? 'factura' : 'boleta');
   st.cobro.doc = d; [...$('p-docs').children].forEach(b => {
     b.classList.toggle('activa', b.dataset.d === d);
     if (b.dataset.d === 'rpe') { b.classList.toggle('oculto', !rpeOk); return; }
-    b.classList.toggle('oculto', rpeOk);
-    const bloq = nvAdel ? b.dataset.d !== 'nota_venta' : b.dataset.d === 'nota_venta';
-    b.disabled = bloq; b.style.opacity = bloq ? '.35' : ''; b.title = bloq ? (nvAdel ? 'Pedido con un solo comprobante al final: el adelanto va con nota de venta' : 'Va con boleta o factura') : '';
+    b.classList.toggle('oculto', rpeOk || b.dataset.d === 'nota_venta');
   });
   const rpe = d === 'rpe';
   $('p-rpe-w').classList.toggle('oculto', !rpe);
   if (rpe && !$('p-rpe-f').value) { const t = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); $('p-rpe-f').value = t.toISOString().slice(0, 16); }
   [$('p-docnum'), $('p-nombre')].forEach(i => i.closest('.fila').classList.toggle('oculto', rpe));
-  aplicarCanje();
+  pintarUnico(); aplicarCanje();
   if (rpe) $('p-canje').classList.add('oculto');
   $('p-doc-l').textContent = d === 'factura' ? 'RUC' : 'DNI (opcional)';
   $('p-nom-l').textContent = d === 'factura' ? 'Razón social' : 'Nombre';
-  $('p-ret-w').classList.toggle('oculto', d !== 'factura');
+  $('p-ret-w').classList.toggle('oculto', d !== 'factura' || !!st.cobro.junta);
   calcCobro();
 }
 function elegirTipo(t) {
@@ -1801,19 +1922,13 @@ function pintarReg() {
 // canje: el comprobante va por el pedido COMPLETO; las notas de venta del adelanto se anulan al emitirlo
 function aplicarCanje() {
   const c = st.cobro, on = enCanje(), nvs = on ? nvAdelantos(c) : [];
-  $('p-canje').classList.toggle('oculto', !on && c.tipo !== 'adelanto' && !esUnico());
+  $('p-canje').classList.toggle('oculto', !on);
   ['p-monto', 'p-deliv'].forEach(i => { $(i).readOnly = on; $(i).style.background = on ? '#f3f3f3' : ''; });
   if (on) {
     const prod = itemsNetos(c.ped).neto;
     const del = c.ped.tipo_entrega === 'delivery' ? Number(c.ped.costo_delivery || 0) : 0;
     $('p-monto').value = prod.toFixed(2); $('p-deliv').value = del ? del.toFixed(2) : '';
-    $('p-canje').innerHTML = `🧾 <b>${CORTO[c.doc]} por el TOTAL del pedido.</b> Se descuenta lo ya pagado con la nota de venta ${nvs.map(nvTxt).join(', ')} y esa nota de venta queda <b>anulada</b> (la reemplaza este comprobante).`;
-  } else if (c.tipo === 'adelanto') {
-    $('p-canje').innerHTML = esUnico()
-      ? '🧾 <b>Un solo comprobante al final</b> (lo pidió el cliente): el adelanto va con <b>nota de venta</b>. Al cobrar el saldo se emite la boleta o factura por el total y la nota se anula.'
-      : '📄📄 <b>Dos comprobantes</b> (lo pidió el cliente): este adelanto va con boleta o factura y el saldo irá en otra. Para cambiarlo usa ✏️ Editar.';
-  } else {
-    $('p-canje').innerHTML = '🧾 Pedido con <b>un solo comprobante al final</b>: emite la boleta o factura por el total.';
+    $('p-canje').innerHTML = `🧾 <b>${CORTO[c.doc]} por el TOTAL del pedido.</b> Se descuenta lo ya pagado (${nvs.map(nvTxt).join(', ')}) y ${nvs.length > 1 ? 'esos comprobantes quedan <b>anulados</b>' : 'ese comprobante queda <b>anulado</b>'}, también ante SUNAT si es boleta o factura.${c.junta && nvs.some(v => v.tipo_doc !== 'nota_venta' && fueraDePlazo(v)) ? ' Los de más de 7 días se anulan con nota de crédito.' : ''}`;
   }
   calcCobro();
 }
@@ -1831,7 +1946,7 @@ function calcCobro() {
   const x = montosCobro();
   if (!(st.cobro && st.cobro.emitiendo) && st.cobro && st.cobro.doc === 'rpe') $('p-ok').textContent = `Registrar pago de ${S(x.total)} (cobrado en restaurant.pe)`;
   else if (!(st.cobro && st.cobro.emitiendo)) $('p-ok').textContent = x.nv ? `Emitir ${CORTO[st.cobro.doc] || 'comprobante'} por ${S(x.total)} · cobrar ahora ${S(x.neto)}` : 'Emitir comprobante';
-  $('p-calc').innerHTML = `${x.ant ? `<span>Total del pedido</span><b>${S(x.m + x.d)}</b><span>Menos adelanto (regularizado)</span><b>− ${S(x.ant)}</b>` : ''}<span>${x.ant ? 'A pagar ahora' : 'Total del comprobante'}</span><b class="g">${S(x.total)}</b>${x.nv ? `<span>Menos adelanto (nota de venta)</span><b>− ${S(x.nv)}</b><span>A cobrar ahora</span><b class="g">${S(x.cobrar)}</b>` : ''}${x.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(x.ret)}</b><span>Neto a cobrar</span><b class="g">${S(x.neto)}</b>` : ''}`;
+  $('p-calc').innerHTML = `${x.ant ? `<span>Total del pedido</span><b>${S(x.m + x.d)}</b><span>Menos adelanto (regularizado)</span><b>− ${S(x.ant)}</b>` : ''}<span>${x.ant ? 'A pagar ahora' : 'Total del comprobante'}</span><b class="g">${S(x.total)}</b>${x.nv ? `<span>Menos lo ya pagado</span><b>− ${S(x.nv)}</b><span>A cobrar ahora</span><b class="g">${S(x.cobrar)}</b>` : ''}${x.ret ? `<span>Retención 3% (la retiene el cliente)</span><b>− ${S(x.ret)}</b><span>Neto a cobrar</span><b class="g">${S(x.neto)}</b>` : ''}`;
 }
 $('p-reg').onchange = () => {
   st.cobro.reg = $('p-reg').checked;
@@ -1952,7 +2067,11 @@ async function emitirCobro() {
     pagos: [{ metodo: $('p-metodo').value, monto: x.neto, referencia: $('p-op').value.trim() || null },
       ...(x.nv ? [{ metodo: 'otro', monto: x.nv, referencia: 'Adelanto ' + nvAdelantos(c).map(nvTxt).join(', ') }] : [])].filter(z => z.monto > 0),
   };
-  const nvIds = x.nv ? nvAdelantos(c).map(v => v.id) : [];
+  const nvIds = x.nv ? notasAdel(c).map(v => v.id) : [], adelAnular = x.nv && c.unico ? reemplazables(c) : [];
+  if (adelAnular.some(fueraDePlazo)) {   // se comprueba antes de emitir, para no quedar con dos comprobantes vivos
+    const n = await notaCredito({ accion: 'probar' });
+    if (n.error) return err(`No se emitió nada: las notas de crédito no están disponibles (${n.error}).`);
+  }
   try {
     const { data, error } = await sb.rpc('registrar_venta', { p: payload });
     if (error) throw error;
@@ -1972,6 +2091,11 @@ async function emitirCobro() {
     await confirmarSiAlcanza(c, p, k, x.cobrar, 'El comprobante se emitió');
     let sunat = null;
     if (c.doc !== 'nota_venta') { $('p-ok').textContent = 'Enviando a SUNAT…'; sunat = await enviarSunat(data.venta_id); }
+    // primero se asegura el comprobante nuevo; recién ahí se anula el del adelanto
+    if (adelAnular.length) {
+      if (sunat && sunat.error) alert(`⚠️ El comprobante por el total aún no fue recibido (${sunat.error}), así que NO se anuló ${adelAnular.map(nvTxt).join(', ')}.\n\nReenvíalo con 🔁 y vuelve a abrir el cobro de este pedido: ahí se anula solo. Si fue rechazado, anula el nuevo y emítelo otra vez.`);
+      else { $('p-ok').textContent = 'Anulando el comprobante anterior…'; await anularAdelantos(adelAnular, `${data.serie}-${data.numero}`); }
+    }
     // guardar el DNI/RUC en el pedido para la próxima vez
     if (doc && doc !== (p.cliente_doc || '')) await sb.from('pedidos_encargo').update({ cliente_doc: doc }).eq('id', p.id);
     await mostrarEmitido(data.venta_id, sunat);
@@ -2033,12 +2157,13 @@ async function mostrarEmitido(ventaId, sunat) {
   const v = await ventaCompleta(ventaId);
   const v2 = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', st.cobro.ped.codigo).order('emitida_en');
   st.cobro.ventas = v2.data || st.cobro.ventas;
-  pintarCobro();
+  pintarCobro(); cargarNotas();
   $('p-form').classList.add('oculto'); $('p-listo').classList.remove('oculto');
   $('p-listo').innerHTML = `<div class="listo-box">✅ Comprobante emitido<div class="n">${CORTO[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8, '0')} · ${S(v.total)}</div>
     ${v.estado_sunat === 'rechazado' ? `<div style="color:var(--mal);font-weight:700;margin-bottom:8px">✕ Nubefact lo rechazó${sunat && sunat.error ? ': ' + esc(sunat.error) : ''}. No es válido ante SUNAT hasta corregir y reenviarlo.</div>`
       : sunat && sunat.error ? `<div class="sin-costo" style="margin-bottom:8px">⚠ Aún no llega a SUNAT (${esc(sunat.error)}). Quedó pendiente: puedes reenviarlo con 🔁.</div>` : ''}
-    <div class="acc3"><button class="btn-sec" id="l-pdf">📄 Descargar PDF</button><button class="btn-wa" id="l-wa" disabled>⏳ Preparando PDF…</button><button class="btn-sec" id="l-otro">Emitir otro</button></div></div>`;
+    <div class="acc3"><button class="btn" id="l-imp">🖨️ Imprimir</button><button class="btn-sec" id="l-pdf">📄 Descargar PDF</button><button class="btn-wa" id="l-wa" disabled>⏳ Preparando PDF…</button><button class="btn-sec" id="l-otro">Emitir otro</button></div></div>`;
+  $('l-imp').onclick = () => imprimirComprobante(v.id, $('l-imp'));
   if (cuentasCobro().saldo <= 0.009) $('l-otro').remove();
   else $('l-otro').onclick = () => { $('p-listo').classList.add('oculto'); $('p-form').classList.remove('oculto'); [...$('p-tipos').children].forEach(b => b.classList.toggle('oculto', b.dataset.t !== 'saldo')); elegirTipo('saldo'); };
   const archivo = await pdfDe(v);
@@ -2052,10 +2177,11 @@ const MOTIVOS_ANUL = ['Error de digitación', 'Comprobante con datos de cliente 
 function cajaAnular(v) {
   const dias = Math.floor((Date.now() - new Date(v.emitida_en)) / 864e5);
   const aviso = v.tipo_doc === 'nota_venta' ? 'La nota de venta es interna: no se informa a SUNAT.'
-    : dias > 6 ? `⚠ Este comprobante tiene ${dias} días. SUNAT solo deja anular hasta 7 días después de emitido; si lo rechaza, lo que corresponde es una nota de crédito.`
-    : 'Se anula aquí y se informa a SUNAT (comunicación de baja).';
+    : dias > 6 ? `Tiene ${dias} días: se anula con una nota de crédito por el total.`
+    : '';
+  const forma = v.tipo_doc !== 'nota_venta' && dias <= 6 ? '<select id="an-forma"><option value="baja">Anular: el cliente aún no lo recibió</option><option value="nc">Nota de crédito: ya se le entregó al cliente</option></select>' : '';
   return `<div class="an-box"><b>Anular ${CORTO[v.tipo_doc]} ${v.serie}-${String(v.numero).padStart(8, '0')} · ${S(v.total)}</b>
-    <div class="ayuda" style="margin:4px 0 8px">${aviso}</div>
+    <div class="ayuda" style="margin:4px 0 8px">${aviso}</div>${forma}
     <select id="an-mot"><option value="">— Motivo —</option>${MOTIVOS_ANUL.map(m => `<option>${m}</option>`).join('')}</select>
     <input id="an-just" placeholder="¿Qué pasó? (mínimo 10 letras)" maxlength="200">
     <div class="error" id="an-err" style="margin:0 0 6px"></div>
@@ -2072,17 +2198,22 @@ $('p-comps').addEventListener('click', async e => {
   if (!mot) return fallo('Elige el motivo.');
   if (just.length < 10) return fallo('Explica qué pasó (mínimo 10 letras).');
   bo.disabled = true; bo.textContent = 'Anulando…';
-  const { data, error } = await sb.rpc('anular_venta', { p_venta: id, p_motivo: mot, p_justificacion: just, p_usuario: st.usuario?.id || null, p_pin_autoriza: null });
+  const conNota = v.tipo_doc !== 'nota_venta' && (fueraDePlazo(v) || $('an-forma')?.value === 'nc');
+  let data = null, error = null, nota = null;
+  if (conNota) {
+    nota = await notaCredito({ venta_id: id, motivo: mot, justificacion: just });
+    if (nota.error) { bo.disabled = false; bo.textContent = 'Anular comprobante'; return fallo('No se anuló: ' + nota.error); }
+  } else ({ data, error } = await sb.rpc('anular_venta', { p_venta: id, p_motivo: mot, p_justificacion: just, p_usuario: st.usuario?.id || null, p_pin_autoriza: null }));
   if (error) { bo.disabled = false; bo.textContent = 'Anular comprobante'; return fallo(errTxt(error)); }
-  let aviso = `✓ Anulado${data?.autorizado_por ? ' por ' + data.autorizado_por : ''}.`;
-  if (v.tipo_doc !== 'nota_venta') {
+  let aviso = nota ? `✓ Anulado con nota de crédito ${nvTxt(nota)}.` : `✓ Anulado${data?.autorizado_por ? ' por ' + data.autorizado_por : ''}.`;
+  if (v.tipo_doc !== 'nota_venta' && !nota) {
     const r = await sb.functions.invoke('nubefact', { body: { venta_id: id, accion: 'anular', motivo: mot } }).catch(er => ({ error: er }));
     const f = r.error || (r.data && r.data.error);
     aviso += f ? ' ⚠ SUNAT aún no lo recibe: ' + (typeof f === 'string' ? f : (f.message || 'reintenta más tarde')) : ' Informado a SUNAT.';
   }
   const v2 = await sb.from('ventas').select('id,tipo_doc,serie,numero,total,estado,estado_sunat,pdf_url,emitida_en,tipo_cobro,venta_items(descripcion,importe)').eq('pedido_externo', st.cobro.ped.codigo).order('emitida_en');
   st.cobro.ventas = v2.data || st.cobro.ventas; st.cobro.anulando = null; delete st.cobro.listos[id];
-  pintarCobro();
+  pintarCobro(); cargarNotas();
   if (!st.cobro.soloVer && !verSoloComprobantes()) {
     $('p-form').classList.remove('oculto'); $('p-listo').classList.add('oculto');
     const conPago = cuentasCobro().pagado > 0.009;
@@ -2102,6 +2233,7 @@ $('p-comps').addEventListener('click', async e => {
   toast(v && v.estado_sunat === 'aceptado' ? '✓ Aceptado por SUNAT' : 'Sigue sin aceptarse' + (r && r.error ? ': ' + r.error : ''));
 }, true);
 $('p-comps').onclick = async e => {
+  const bi = e.target.closest('[data-vimp]'); if (bi) return imprimirComprobante(Number(bi.dataset.vimp), bi);
   const bp = e.target.closest('[data-vpdf]'), bw = e.target.closest('[data-vwa]'); if (!bp && !bw) return;
   const id = Number((bp || bw).dataset.vpdf || (bp || bw).dataset.vwa);
   let f = st.cobro.listos[id];
@@ -2178,6 +2310,40 @@ function armarA4(v) {
       : `Representación impresa del comprobante Electrónico puede ser consultada en ${EMPRESA.consulta}<br>AUTORIZADO MEDIANTE RESOLUCIÓN DE INTENDENCIA - N°. ${EMPRESA.resolucion}/SUNAT.${v.codigo_hash ? '<br>Resumen: ' + esc(v.codigo_hash) : ''}<br>${qrDe(v)}`}
       ${v.estado === 'anulada' ? '<div class="marca">COMPROBANTE ANULADO</div>' : ''}</div>
   </div>`;
+}
+// comprobante en físico (ticketera de 80 mm): con el adelanto descontado y lo que se pagó en este cobro
+async function imprimirComprobante(id, btn) {
+  if (btn.disabled) return;
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Preparando…';
+  try {
+    const v = await ventaCompleta(id);
+    const { data: pagos, error } = await sb.from('venta_pagos').select('metodo,monto,referencia').eq('venta_id', id);
+    if (error) throw error;
+    await imprimirUno(ticketComprobante(v, pagos || []));
+  } catch (e) { alert('No se pudo imprimir el comprobante: ' + errTxt(e)); }
+  finally { btn.disabled = false; btn.textContent = txt; }
+}
+function ticketComprobante(v, pagos) {
+  const c = v.clientes && v.clientes.tipo_doc !== 'SIN_DOC' && v.clientes.num_doc !== '00000000' ? v.clientes : null;
+  const interna = v.tipo_doc === 'nota_venta', ret = Number(v.retencion_monto || 0);
+  const MET = { efectivo: 'Efectivo', yape: 'Yape', plin: 'Plin', transferencia: 'Transferencia', tarjeta: 'Tarjeta' };
+  const fila = (a, b, n) => `<tr><td>${n ? '<b>' : ''}${a}${n ? '</b>' : ''}</td><td class="r">${n ? '<b>' : ''}${b}${n ? '</b>' : ''}</td></tr>`;
+  const ant = pagos.filter(p => p.metodo === 'otro'), hoy = pagos.filter(p => p.metodo !== 'otro');   // "otro" = adelanto ya pagado
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${v.serie}-${v.numero}</title><style>
+    @page{size:80mm auto;margin:0}*{box-sizing:border-box}
+    body{width:70mm;margin:0 auto;padding:3mm 3mm 4mm 2mm;font-family:Arial,'Segoe UI',sans-serif;font-weight:600;font-size:13px;line-height:1.3;color:#000;overflow-wrap:anywhere}
+    .c{text-align:center}hr{border:0;border-top:1.5px dashed #000;margin:2mm 0}table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:.4mm 0}
+    td.r{text-align:right;white-space:nowrap;padding-left:2mm}svg{width:32mm;height:32mm}.p{font-size:11px}.g{font-size:15px}
+  </style></head><body>
+    <div class="c"><b>Kadima Pastelería &amp; Panadería</b><br>${EMPRESA.razon}<br>RUC ${EMPRESA.ruc}<br><span class="p">${EMPRESA.direccion}<br>${EMPRESA.ubigeo}</span></div><hr>
+    <div class="c"><b>${NOMBRE_DOC[v.tipo_doc]}<br>${v.serie}-${String(v.numero).padStart(8, '0')}</b></div>
+    <div>Fecha: ${fechaLima(v.emitida_en)} ${horaLima(v.emitida_en)}${c ? `<br>Cliente: ${esc(c.nombre)}<br>${String(c.num_doc).length === 11 ? 'RUC' : 'DNI'}: ${esc(c.num_doc)}` : ''}</div><hr>
+    <table>${(v.venta_items || []).map(i => fila(`${Number(i.cantidad)} x ${esc(i.descripcion)}`, SS(i.importe))).join('')}</table><hr>
+    <table>${interna ? '' : fila('Op. gravada', SS(v.op_gravada)) + fila('IGV 18%', SS(v.igv))}${fila('TOTAL', SS(v.total), 1)}${ret > 0 ? fila('Retención 3%', '- ' + SS(ret)) : ''}</table><hr>
+    <table>${ant.map(p => fila(esc(p.referencia || 'Adelanto'), '- ' + SS(p.monto))).join('')}${hoy.map(p => fila(`${ant.length ? 'Pagado ahora · ' : ''}${MET[p.metodo] || esc(p.metodo)}`, SS(p.monto), ant.length)).join('')}</table><hr>
+    ${interna ? '' : `<div class="c">${qrDe(v)}${v.codigo_hash ? `<br><span class="p">Resumen: ${esc(v.codigo_hash)}</span>` : ''}</div><hr>`}
+    <div class="c p">${v.estado === 'anulada' ? '<b>COMPROBANTE ANULADO</b><br>' : ''}${interna ? 'Documento interno. No es un comprobante de pago.' : `Representación impresa del comprobante electrónico. Consulta en ${EMPRESA.consulta}`}<br>¡Gracias por tu compra!</div>
+  </body></html>`;
 }
 async function pdfDe(v) {
   $('lienzo').innerHTML = armarA4(v);
@@ -2309,8 +2475,9 @@ function nuevoForm(base = {}) {
   st.f = {
     id: null, codigo: null, estado: null, canal: 'whatsapp', cliente_nombre: '', cliente_telefono: '', cliente_doc: '',
     fecha_entrega: '', hora_entrega: '', tipo_entrega: 'recojo', direccion: '', distrito: '', referencia: '',
+    recibe_nombre: '', recibe_telefono: '', fotosLugar: [], fotosLugarNuevas: [],
     costo_delivery: '', notas: '', items: [], fotosBorrar: [], ubicacion_lat: null, ubicacion_lng: null, ubicacion_link: '',
-    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'unico', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', descuento_tipo: 'monto', descuento_valor: '', ...base,
+    delivery_modo: 'fijo', facturacion: 'normal', comprobante_modo: 'separados', delivery_costo_real: null, ocasion_tipo: '', ocasion_para: '', ocasion_fecha: '', descuento_tipo: 'monto', descuento_valor: '', ...base,
   };
   pintarForm();
 }
@@ -2321,7 +2488,7 @@ function pintarForm() {
   $('f-delivery').classList.toggle('oculto', f.tipo_entrega !== 'delivery');
   $('ubi-link').value = f.ubicacion_link || ''; $('ubi-buscar').value = '';
   $('f-desc-val').value = f.descuento_valor === '' || f.descuento_valor == null ? '' : f.descuento_valor;
-  pintarDescTipo();
+  pintarDescTipo(); pintarFotosLugar();
   pintarUbicacion();
   const ae = $('aviso-ed');
   if (f.id) { ae.classList.remove('oculto'); ae.innerHTML = `✏️ Editando <b>${esc(f.codigo)}</b> (${ESTADOS[f.estado]}) <button class="btn-sec" id="b-salir-ed" style="margin-left:auto">Salir sin guardar</button>`; $('b-salir-ed').onclick = () => { nuevoForm(); }; }
@@ -2496,6 +2663,11 @@ async function guardarPedido(estado, cobrar) {
         await sb.from('pedidos_encargo_fotos').insert({ pedido_id: pid, item_orden: orden, ruta });
       }
     }
+    // quién recibe y fotos del lugar (columnas del script 110)
+    const esDel = f.tipo_entrega === 'delivery', recN = esDel ? f.recibe_nombre.trim() : '', recT = esDel ? f.recibe_telefono.replace(/\D/g, '') : '';
+    const lugar = esDel ? [...f.fotosLugar, ...await subirFotosLugar(f.fotosLugarNuevas, String(pid))] : [];
+    const rl = await sb.from('pedidos_encargo').update({ recibe_nombre: recN || null, recibe_telefono: recT || null, fotos_lugar: lugar }).eq('id', pid);
+    if (rl.error && (recN || recT || lugar.length)) alert('⚠️ El pedido se guardó, pero sin quién recibe ni la foto del lugar. ' + FALTA_110(rl.error));
     const resumen = textoWhatsApp({ ...f, codigo: data.codigo, estado }, 0);
     const fueEdicion = !!f.id, tel = f.cliente_telefono;
     const snap = { ...f, codigo: data.codigo };
@@ -2568,12 +2740,13 @@ function itemsDesde(d, copiar) {
 }
 async function editarPedido(id) {
   const d = await cargarPedido(id); if (!d) return;
-  await firmar((d.pedidos_encargo_fotos || []).map(f => f.ruta));
+  await firmar([...(d.pedidos_encargo_fotos || []).map(f => f.ruta), ...(d.fotos_lugar || [])]);
   st.f = null; irSeccion('nuevo');
   nuevoForm({
     id: d.id, codigo: d.codigo, estado: d.estado, canal: d.canal, cliente_nombre: d.cliente_nombre || '', cliente_telefono: d.cliente_telefono || '',
     cliente_doc: d.cliente_doc || '', fecha_entrega: d.fecha_entrega || '', hora_entrega: (d.hora_entrega || '').slice(0, 5), tipo_entrega: d.tipo_entrega,
     direccion: d.direccion || '', distrito: d.distrito || '', referencia: d.referencia || '', costo_delivery: d.costo_delivery ?? '', notas: d.notas || '',
+    recibe_nombre: d.recibe_nombre || '', recibe_telefono: d.recibe_telefono || '', fotosLugar: [...(d.fotos_lugar || [])],
     ubicacion_lat: d.ubicacion_lat == null ? null : Number(d.ubicacion_lat), ubicacion_lng: d.ubicacion_lng == null ? null : Number(d.ubicacion_lng), ubicacion_link: d.ubicacion_link || '',
     delivery_modo: d.delivery_modo || 'fijo', facturacion: d.facturacion || 'normal', comprobante_modo: d.comprobante_modo || 'separados', delivery_costo_real: d.delivery_costo_real ?? null,
     ocasion_tipo: d.ocasion_tipo || '', ocasion_para: d.ocasion_para || '', ocasion_fecha: d.ocasion_fecha || '',
@@ -2583,13 +2756,14 @@ async function editarPedido(id) {
 }
 async function usarComoBase(id) {
   const d = await cargarPedido(id); if (!d) return;
-  await firmar((d.pedidos_encargo_fotos || []).map(f => f.ruta));
+  await firmar([...(d.pedidos_encargo_fotos || []).map(f => f.ruta), ...(d.fotos_lugar || [])]);
   st.f = null; irSeccion('nuevo');
   const men = d.facturacion === 'mensual';
   nuevoForm({ canal: d.canal, items: itemsDesde(d, true), facturacion: d.facturacion || 'normal', delivery_modo: d.delivery_modo || 'al_despachar',
     ...(men ? { cliente_nombre: d.cliente_nombre || '', cliente_telefono: d.cliente_telefono || '', cliente_doc: d.cliente_doc || '', tipo_entrega: d.tipo_entrega,
       direccion: d.direccion || '', distrito: d.distrito || '', referencia: d.referencia || '', ubicacion_lat: d.ubicacion_lat == null ? null : Number(d.ubicacion_lat),
-      ubicacion_lng: d.ubicacion_lng == null ? null : Number(d.ubicacion_lng), ubicacion_link: d.ubicacion_link || '' } : {}) });
+      ubicacion_lng: d.ubicacion_lng == null ? null : Number(d.ubicacion_lng), ubicacion_link: d.ubicacion_link || '',
+      recibe_nombre: d.recibe_nombre || '', recibe_telefono: d.recibe_telefono || '', fotosLugar: [...(d.fotos_lugar || [])] } : {}) });
   toast(`Productos de ${d.codigo} cargados. Revisa precios y completa los datos del cliente.`);
 }
 
@@ -2685,7 +2859,7 @@ function pintarUbicacion(centrar) {
   const f = st.f; if (!f || f.tipo_entrega !== 'delivery') return;
   // al abrir un pedido que ya tiene ubicación, el mapa empieza bloqueado
   if (st_map.vistoF !== f) { st_map.vistoF = f; st_map.bloqF = f.ubicacion_lat != null ? f : null; ['ubi-link', 'ubi-buscar'].forEach(id => { $(id).disabled = st_map.bloqF === f; }); }
-  if (typeof L === 'undefined') { cotizarFormDelivery(); return; }   // sin mapa igual se cotiza
+  if (typeof L === 'undefined') { cotizarFormDelivery(); pintarInstForm(); return; }   // sin mapa igual se cotiza
   if (!st_map.form) {
     st_map.form = L.map('f-mapa', { zoomControl: true }).setView(LIMA, 12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(st_map.form);
@@ -2707,7 +2881,7 @@ function pintarUbicacion(centrar) {
   if ($('ubi-guardar')) $('ubi-guardar').onclick = () => bloquearUbicacion(true);
   if ($('ubi-editar')) $('ubi-editar').onclick = () => bloquearUbicacion(false);
   if ($('ubi-quitar')) $('ubi-quitar').onclick = ev => { ev.preventDefault(); f.ubicacion_lat = f.ubicacion_lng = null; f.ubicacion_link = ''; $('ubi-link').value = ''; pintarUbicacion(); };
-  cotizarFormDelivery();
+  cotizarFormDelivery(); pintarInstForm();
 }
 
 // =====================================================================
@@ -3824,6 +3998,136 @@ $('a-tabla').onchange = async e => {
   if (error) return alert(errTxt(error)); await cargarMaestros();
 };
 unidadesAdic();
+
+// =====================================================================
+// INSTRUCTIVO DE DELIVERY: mensaje para el motorizado (InDrive) + fotos de referencia del lugar
+// =====================================================================
+const FALTA_110 = e => /recibe_|fotos_lugar/.test((e && e.message) || '') ? 'Falta correr 110_instructivo_delivery.sql en Supabase.' : errTxt(e);
+async function subirFotosLugar(files, carpeta) {
+  const rutas = [];
+  for (const file of files) {
+    const blob = await comprimir(file), ext = blob.type === 'image/jpeg' ? 'jpg' : ((file.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const ruta = `${carpeta}/lugar-${Date.now()}-${rutas.length}.${ext}`;
+    const up = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+    if (up.error) { alert('No se pudo subir una foto: ' + errTxt(up.error)); continue; }
+    rutas.push(ruta);
+  }
+  return rutas;
+}
+const soloImg = fs => [...(fs || [])].filter(f => /^image\//.test(f.type));
+// zona para arrastrar, pegar o elegir fotos
+function zonaFotos(drop, input, alAgregar) {
+  input.onchange = e => { const fs = soloImg(e.target.files); e.target.value = ''; if (fs.length) alAgregar(fs); };
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('sobre'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('sobre'); }));
+  drop.addEventListener('drop', e => { const fs = soloImg(e.dataTransfer.files); if (fs.length) alAgregar(fs); });
+}
+// --- en el formulario del pedido
+let urlsLugar = [];
+function pintarFotosLugar() {
+  urlsLugar.forEach(u => URL.revokeObjectURL(u)); urlsLugar = [];
+  const f = st.f;
+  $('fl-fotos').innerHTML = [
+    ...f.fotosLugar.map((r, i) => `<div class="m"><img src="${esc(st.urls[r] || '')}" data-zoom="${esc(st.urls[r] || '')}" alt=""><button type="button" data-le="${i}">✕</button><span class="cp" data-cpf="${esc(st.urls[r] || '')}">📋 Copiar</span></div>`),
+    ...f.fotosLugarNuevas.map((x, i) => { const u = URL.createObjectURL(x); urlsLugar.push(u); return `<div class="m"><img src="${u}" data-zoom="${u}" alt=""><button type="button" data-ln="${i}">✕</button><span class="cp" data-cpf="${u}">📋 Copiar</span></div>`; }),
+  ].join('');
+  pintarInstForm();
+}
+// vista previa del instructivo con lo que se va llenando
+function pintarInstForm() {
+  const f = st.f; if (!f || f.tipo_entrega !== 'delivery') return;
+  $('fi-txt').value = textoInstructivo({ codigo: f.codigo, hora: f.hora_entrega, fecha: f.fecha_entrega, direccion: f.direccion, distrito: f.distrito, referencia: f.referencia,
+    lat: f.ubicacion_lat, lng: f.ubicacion_lng, cliente: f.cliente_nombre, tel: f.cliente_telefono,
+    raw: { recibe_nombre: f.recibe_nombre, recibe_telefono: f.recibe_telefono, fotos_lugar: [...f.fotosLugar, ...f.fotosLugarNuevas] } });
+}
+['input', 'change', 'click'].forEach(t => $('s-nuevo').addEventListener(t, () => setTimeout(pintarInstForm, 0)));
+$('fi-copiar').onclick = async () => { try { await navigator.clipboard.writeText($('fi-txt').value); toast('Mensaje copiado'); } catch (e) { $('fi-txt').select(); } };
+$('fi-wa').onclick = () => abrirWhatsApp('', $('fi-txt').value);
+const agregarLugar = fs => { st.f.fotosLugarNuevas.push(...fs); pintarFotosLugar(); };
+zonaFotos($('fl-drop'), $('fl-file'), agregarLugar);
+$('fl-fotos').onclick = e => {
+  const k = e.target.closest('[data-cpf]'); if (k) return copiarFoto(k.dataset.cpf, alert);
+  const a = e.target.closest('[data-le]'), b = e.target.closest('[data-ln]');
+  if (a) st.f.fotosLugar.splice(Number(a.dataset.le), 1); else if (b) st.f.fotosLugarNuevas.splice(Number(b.dataset.ln), 1); else return;
+  pintarFotosLugar();
+};
+// --- mensaje (texto simple, sin asteriscos ni emojis: el chat de InDrive no los muestra bien)
+function textoInstructivo(p) {
+  const r = p.raw, tel = String(r.recibe_telefono || p.tel || '').replace(/\D/g, '').replace(/^51(?=\d{9}$)/, '');
+  return [
+    `ENTREGA KADIMA${p.codigo ? ` - Pedido ${p.codigo}` : ''}`,
+    `Hora de entrega: ${p.hora ? hora12(p.hora) : 'por confirmar'}${p.fecha ? ` (${fechaCorta(p.fecha)})` : ''}`,
+    p.direccion || p.distrito ? `Dirección: ${[p.direccion, p.distrito].filter(Boolean).join(', ')}` : '',
+    p.referencia ? `Referencia: ${p.referencia}` : '',
+    p.lat != null ? `Ubicación: https://www.google.com/maps?q=${p.lat},${p.lng}` : '',
+    `Recibe: ${r.recibe_nombre || p.cliente || '-'}`,
+    `Contacto: ${tel.length === 9 ? tel.replace(/(\d{3})(?=\d)/g, '$1 ') : tel || '-'}`,
+    (r.fotos_lugar || []).length ? 'Te envío la foto de referencia del lugar.' : '',
+  ].filter(Boolean).join('\n');
+}
+let ins = null;
+async function abrirInstructivo(p) {
+  ins = p; $('in-cod').textContent = p.codigo; $('in-err').textContent = ''; $('in-moto').value = '';
+  $('in-nom').value = p.raw.recibe_nombre || ''; $('in-nom').placeholder = p.cliente || 'Nombre';
+  $('in-tel').value = p.raw.recibe_telefono || ''; $('in-tel').placeholder = p.tel || 'Celular';
+  $('in-txt').value = textoInstructivo(p); $('in-fotos').innerHTML = '';
+  $('m-inst').classList.remove('oculto');
+  await firmar(p.raw.fotos_lugar || []); if (ins === p) pintarInst();
+}
+function pintarInst() {
+  const fs = ins.raw.fotos_lugar || [];
+  $('in-fotos').innerHTML = fs.map((r, i) => `<div class="m"><img src="${esc(st.urls[r] || '')}" data-zoom="${esc(st.urls[r] || '')}" alt=""><button data-iq="${i}" title="Quitar">✕</button><span class="cp" data-ic="${i}">📋 Copiar</span></div>`).join('');
+  $('in-comp').classList.toggle('oculto', !(fs.length && navigator.canShare && navigator.maxTouchPoints > 0));
+}
+async function guardarInst(cambios) {
+  const p = ins, { error } = await sb.from(p.origen === 'web' ? 'pedidos_web' : 'pedidos_encargo').update(cambios).eq('id', p.id);
+  if (error) { $('in-err').textContent = FALTA_110(error); return false; }
+  $('in-err').textContent = ''; Object.assign(p.raw, cambios);
+  const q = st.pedidos.find(x => x.key === p.key); if (q && q !== p) Object.assign(q.raw, cambios);
+  if (ins === p) { $('in-txt').value = textoInstructivo(p); pintarInst(); }
+  return true;
+}
+$('in-nom').onchange = () => guardarInst({ recibe_nombre: $('in-nom').value.trim() || null });
+$('in-tel').onchange = () => guardarInst({ recibe_telefono: $('in-tel').value.replace(/\D/g, '') || null });
+async function agregarInst(fs) {
+  const p = ins; $('in-drop').classList.add('sobre');
+  try {
+    const rutas = await subirFotosLugar(fs, p.origen === 'web' ? 'web-' + p.id : String(p.id));
+    if (rutas.length) { await firmar(rutas); if (ins === p) await guardarInst({ fotos_lugar: [...(p.raw.fotos_lugar || []), ...rutas] }); }
+  } finally { $('in-drop').classList.remove('sobre'); }
+}
+zonaFotos($('in-drop'), $('in-file'), agregarInst);
+document.addEventListener('paste', e => {
+  const fs = soloImg(e.clipboardData?.files); if (!fs.length) return;
+  if (!$('m-inst').classList.contains('oculto')) { e.preventDefault(); return agregarInst(fs); }
+  // en el formulario: solo si no hay otra ventana abierta y el pedido es delivery
+  if (st.seccion === 'nuevo' && st.f && st.f.tipo_entrega === 'delivery' && !document.querySelector('.modal:not(.oculto)')) { e.preventDefault(); agregarLugar(fs); toast('Foto del lugar pegada'); }
+});
+$('in-fotos').onclick = async e => {
+  const q = e.target.closest('[data-iq]'), c = e.target.closest('[data-ic]');
+  if (q) { if (confirm('¿Quitar esta foto del lugar?')) await guardarInst({ fotos_lugar: ins.raw.fotos_lugar.filter((_, i) => i !== Number(q.dataset.iq)) }); return; }
+  if (c) copiarFoto(st.urls[ins.raw.fotos_lugar[Number(c.dataset.ic)]], t => $('in-err').textContent = t);
+};
+async function copiarFoto(url, alFallar) {
+  try {
+    const png = (async () => {
+      const img = await createImageBitmap(await (await fetch(url)).blob());
+      const k = document.createElement('canvas'); k.width = img.width; k.height = img.height; k.getContext('2d').drawImage(img, 0, 0);
+      return new Promise(r => k.toBlob(r, 'image/png'));
+    })();
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); toast('Foto copiada: pégala en el chat con Ctrl+V');
+  } catch (err) { alFallar('No se pudo copiar la foto. Ábrela y guárdala con clic derecho.'); }
+}
+$('in-copiar').onclick = async () => { try { await navigator.clipboard.writeText($('in-txt').value); toast('Mensaje copiado'); } catch (e) { $('in-txt').select(); } };
+$('in-wa').onclick = () => abrirWhatsApp($('in-moto').value, $('in-txt').value);
+// celular: comparte el mensaje y las fotos juntos
+$('in-comp').onclick = async () => {
+  try {
+    const files = await Promise.all(ins.raw.fotos_lugar.map(async (r, i) => new File([await (await fetch(st.urls[r])).blob()], `lugar-${i + 1}.jpg`, { type: 'image/jpeg' })));
+    await navigator.share({ text: $('in-txt').value, files });
+  } catch (e) { if (e.name !== 'AbortError') $('in-err').textContent = 'Este celular no pudo compartir. Usa Copiar mensaje y copia la foto aparte.'; }
+};
+$('in-x').onclick = () => { $('m-inst').classList.add('oculto'); ins = null; };
 
 iniciar();
 </script>

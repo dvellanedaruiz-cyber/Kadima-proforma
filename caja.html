@@ -2627,13 +2627,14 @@ $('b-cerrar').onclick = async () => {
   pedidos.forEach(v => v.venta_pagos.forEach(p => pedMetodo[p.metodo] = r2((pedMetodo[p.metodo] || 0) + Number(p.monto))));
   // cobros de pedidos (/encargos) cuyo dinero entró a ESTA caja: no son venta de tienda, pero sí entran al cuadre
   const cq = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'emitida');
-  // notas de venta de adelanto canjeadas (anuladas porque al final se emitió boleta/factura por el total): su dinero SÍ entró en este turno
-  const cn = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'anulada').eq('tipo_doc', 'nota_venta').eq('tipo_cobro', 'adelanto');
+  // adelantos y saldos reemplazados (anulados porque al final se emitió un comprobante por el total): su dinero SÍ entró en este turno.
+  // Se reconocen porque el comprobante final los cita en su pago "otro" ("Adelanto B004-00000012").
+  const cn = await sb.from('ventas').select('serie,numero,pedido_externo,venta_pagos(metodo,monto)').eq('turno_cobro_id', st.turno.id).eq('estado', 'anulada').in('tipo_cobro', ['adelanto', 'saldo', 'total']);
   let canjeadas = [];
   if (!cn.error && (cn.data || []).length) {
-    const fin = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo)').in('pedido_externo', [...new Set(cn.data.map(v => v.pedido_externo))]).eq('estado', 'emitida').neq('tipo_doc', 'nota_venta');
-    const conCanje = new Set((fin.error ? [] : fin.data || []).filter(v => (v.venta_pagos || []).some(p => p.metodo === 'otro')).map(v => v.pedido_externo));
-    canjeadas = cn.data.filter(v => conCanje.has(v.pedido_externo));
+    const fin = await sb.from('ventas').select('pedido_externo,venta_pagos(metodo,referencia)').in('pedido_externo', [...new Set(cn.data.map(v => v.pedido_externo))]).eq('estado', 'emitida').neq('tipo_doc', 'nota_venta');
+    const citas = (fin.error ? [] : fin.data || []).flatMap(v => (v.venta_pagos || []).filter(p => p.metodo === 'otro').map(p => v.pedido_externo + '|' + (p.referencia || '')));
+    canjeadas = cn.data.filter(v => citas.some(t => t.startsWith(v.pedido_externo + '|') && t.includes(`${v.serie}-${String(v.numero).padStart(8, '0')}`)));
   }
   const pedT = {}; let pedTn = 0;
   [...(cq.error ? [] : cq.data || []), ...canjeadas].forEach(v => { pedTn++; v.venta_pagos.forEach(p => { if (p.metodo !== 'otro') pedT[p.metodo] = r2((pedT[p.metodo] || 0) + Number(p.monto)); }); });
